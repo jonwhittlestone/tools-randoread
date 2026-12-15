@@ -145,7 +145,7 @@
   // listener (bubbling order) and read the pre-fold state. Same-element
   // listeners run in registration order, and that script loads first.
   document.body.addEventListener("click", (event) => {
-    if (event.target.closest(".heading-fold-toggle")) updateTitleFoldToggle();
+    if (event.target.closest(".heading-foldable")) updateTitleFoldToggle();
   });
 
   // Delegated once (rather than re-bound per video) since noteContent's

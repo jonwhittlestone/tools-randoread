@@ -57,6 +57,7 @@
       toggle.setAttribute("aria-expanded", "true");
       toggle.setAttribute("aria-label", "Toggle section");
       heading.insertBefore(toggle, heading.firstChild);
+      heading.classList.add("heading-foldable");
     });
   }
 
@@ -64,11 +65,14 @@
   // every container this applies to (#note-content, .watching-notes-body,
   // .watching-notes-preview) gets its innerHTML replaced wholesale on every
   // render anyway, so per-element listeners would just leak.
+  //
+  // The whole heading is the click target, not just its ▾/▸ arrow
+  // (main-randoread.md 05.07: "click the heading or the arrow") — except a
+  // link inside the heading, which keeps doing its own thing.
   document.body.addEventListener("click", function (event) {
-    var toggle = event.target.closest(".heading-fold-toggle");
-    if (!toggle) return;
-    var heading = toggle.closest(HEADING_SELECTOR);
+    var heading = event.target.closest(".heading-foldable");
     if (!heading) return;
+    if (event.target.closest("a, button, input, textarea, select")) return;
     setFolded(heading, !heading.classList.contains("heading-folded"));
   });
 
