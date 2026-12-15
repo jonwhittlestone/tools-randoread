@@ -269,3 +269,44 @@ test("resumes on the MP4 even though hls.destroy() resets paused", async () => {
   assert.equal(video.src, MP4);
   assert.equal(plays, 1);
 });
+
+// Found live on Android (Vivaldi/Chromium, 2026-12-15): canPlayType says
+// "maybe" for HLS, but Android's native HLS player can't play fMP4
+// segments (#EXT-X-MAP) — it fetched the playlist, never a segment, and
+// errored with a broken-video icon. hls.js's recommended order: use hls.js
+// wherever Media Source Extensions exist; native only where they don't
+// (older iPhones, whose Safari plays fMP4 HLS fine).
+for (const mse of ["MediaSource", "ManagedMediaSource"]) {
+  test(`with ${mse}, hls.js is used even when canPlayType claims native HLS`, async () => {
+    const window = setup();
+    window[mse] = function () {};
+    const { container, video } = watchingVideo({ native: "maybe" });
+    const { Hls, instances } = fakeHlsClass();
+
+    await window.attachHlsPlayers(container, { loadHls: async () => Hls });
+
+    assert.equal(instances.length, 1);
+    assert.equal(video.src, undefined, "native src must not be set");
+  });
+}
+
+test("with MSE but hls.js unavailable, falls back to native HLS if offered", async () => {
+  const window = setup();
+  window.MediaSource = function () {};
+  const { container, video } = watchingVideo({ native: "maybe" });
+
+  await window.attachHlsPlayers(container, { loadHls: async () => null });
+
+  assert.equal(video.src, HLS);
+});
+
+test("without MSE, native HLS is used and hls.js is never loaded", async () => {
+  const window = setup(); // no MediaSource on this window
+  const { container, video } = watchingVideo({ native: "maybe" });
+  let loaded = false;
+
+  await window.attachHlsPlayers(container, { loadHls: async () => ((loaded = true), null) });
+
+  assert.equal(video.src, HLS);
+  assert.equal(loaded, false);
+});
