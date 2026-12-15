@@ -8,9 +8,11 @@
 // ~4 KB init segment and the first ~4 s segment, however long the video.
 //
 // Per video, in order:
-//   1. native HLS (Safari/iOS, Chrome on Android) — just set video.src;
-//   2. otherwise hls.js (Media Source Extensions), lazy-loaded from a pinned,
-//      integrity-checked CDN URL only when a video is actually on screen;
+//   1. hls.js wherever Media Source Extensions exist (Android, desktop,
+//      iOS 17.1+), lazy-loaded from a pinned, integrity-checked CDN URL only
+//      when a video is actually on screen — not native HLS, even if offered:
+//      Android Chromium claims it but can't play fMP4 segments (06.02.03);
+//   2. otherwise native HLS (older iPhones) — just set video.src;
 //   3. otherwise, or on any fatal error, the MP4 <source> as before.
 (function () {
   "use strict";
@@ -83,33 +85,44 @@
     });
   }
 
+  function playNative(video, hlsSrc) {
+    video.preload = "metadata";
+    video.src = hlsSrc;
+    // once: if the MP4 then errors too, don't loop.
+    video.addEventListener(
+      "error",
+      function () {
+        fallBackToMp4(video);
+      },
+      { once: true },
+    );
+  }
+
   function attachOne(video, loadHls) {
     var hlsSrc = video.getAttribute("data-hls-src");
     mp4Src(video); // remember it now, while the <source> is still there
 
-    if (video.canPlayType && video.canPlayType(HLS_MIME)) {
-      video.preload = "metadata";
-      video.src = hlsSrc;
-      // once: if the MP4 then errors too, don't loop.
-      video.addEventListener(
-        "error",
-        function () {
-          fallBackToMp4(video);
-        },
-        { once: true },
-      );
+    var nativeHls = !!(video.canPlayType && video.canPlayType(HLS_MIME));
+    var hasMSE = !!(window.MediaSource || window.ManagedMediaSource);
+
+    // hls.js's recommended order (06.02.03): hls.js wherever Media Source
+    // Extensions exist, native HLS only where they don't. Android
+    // Chromium/Vivaldi *claim* native HLS but can't play our fMP4 segments.
+    if (nativeHls && !hasMSE) {
+      playNative(video, hlsSrc);
       return Promise.resolve();
     }
 
     return loadHls().then(function (Hls) {
-      if (!Hls || !Hls.isSupported()) {
-        video.preload = "metadata"; // the MP4 <source> plays as before
-        return;
-      }
       // Play was tapped while hls.js was still loading, so the MP4 <source>
-      // is already playing — attaching now would swap the source under it,
+      // is already playing — switching now would swap the source under it,
       // jumping back to 0:00 and pausing. Let the MP4 carry on.
       if (!video.paused || video.currentTime > 0) return;
+      if (!Hls || !Hls.isSupported()) {
+        if (nativeHls) playNative(video, hlsSrc);
+        else video.preload = "metadata"; // the MP4 <source> plays as before
+        return;
+      }
       var hls = new Hls({
         maxBufferLength: 30,
         // hls.js's defaults retry a failing segment for ~30s before giving
