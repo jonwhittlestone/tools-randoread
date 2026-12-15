@@ -287,6 +287,11 @@ a:hover {
   user-select: none;
 }
 
+/* The whole heading toggles its section (05.07), not just the arrow. */
+.heading-foldable {
+  cursor: pointer;
+}
+
 .heading-section-collapsed {
   display: none;
 }

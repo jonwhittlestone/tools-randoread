@@ -57,6 +57,7 @@
       toggle.setAttribute("aria-expanded", "true");
       toggle.setAttribute("aria-label", "Toggle section");
       heading.insertBefore(toggle, heading.firstChild);
+      heading.classList.add("heading-foldable");
     });
   }
 
@@ -64,11 +65,14 @@
   // every container this applies to (#note-content, .watching-notes-body,
   // .watching-notes-preview) gets its innerHTML replaced wholesale on every
   // render anyway, so per-element listeners would just leak.
+  //
+  // The whole heading is the click target, not just its ▾/▸ arrow
+  // (main-randoread.md 05.07: "click the heading or the arrow") — except a
+  // link inside the heading, which keeps doing its own thing.
   document.body.addEventListener("click", function (event) {
-    var toggle = event.target.closest(".heading-fold-toggle");
-    if (!toggle) return;
-    var heading = toggle.closest(HEADING_SELECTOR);
+    var heading = event.target.closest(".heading-foldable");
     if (!heading) return;
+    if (event.target.closest("a, button, input, textarea, select")) return;
     setFolded(heading, !heading.classList.contains("heading-folded"));
   });
 
@@ -91,6 +95,19 @@
     return fold;
   }
 
+  // Fold every heading of one level — main-randoread.md 05.07 (the Daily
+  // note opens with all ## collapsed). Unlike toggleAllHeadings this is
+  // deterministic: the result never depends on the state before it, which
+  // is what a load-time default needs. Returns how many headings it folded.
+  function foldAllHeadings(container, level) {
+    if (!container) return 0;
+    var headings = container.querySelectorAll("h" + level);
+    headings.forEach(function (h) {
+      setFolded(h, true);
+    });
+    return headings.length;
+  }
+
   // True if any heading of this level is currently expanded.
   function anyHeadingExpanded(container, level) {
     if (!container) return false;
@@ -106,5 +123,6 @@
   // semantics (see sectionElements' equal-or-higher-level rule).
   window.setHeadingFolded = setFolded;
   window.toggleAllHeadings = toggleAllHeadings;
+  window.foldAllHeadings = foldAllHeadings;
   window.anyHeadingExpanded = anyHeadingExpanded;
 })();

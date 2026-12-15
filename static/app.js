@@ -92,6 +92,9 @@
     noteTitleRight.textContent = data.titleRight || "";
     noteContent.innerHTML = data.html;
     window.enhanceFoldableHeadings(noteContent);
+    // main-randoread.md 05.07 — Daily opens with every ## collapsed; tap a
+    // heading's ▸ (or the title, 05.04) to expand.
+    if (titleFoldActive()) window.foldAllHeadings(noteContent, TITLE_FOLD_LEVEL);
     currentNote = { path: data.path, title: data.title };
     updateTitleFoldToggle();
   }
@@ -142,7 +145,7 @@
   // listener (bubbling order) and read the pre-fold state. Same-element
   // listeners run in registration order, and that script loads first.
   document.body.addEventListener("click", (event) => {
-    if (event.target.closest(".heading-fold-toggle")) updateTitleFoldToggle();
+    if (event.target.closest(".heading-foldable")) updateTitleFoldToggle();
   });
 
   // Delegated once (rather than re-bound per video) since noteContent's

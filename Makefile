@@ -1,4 +1,4 @@
-.PHONY: run build test test-cover fmt lint clean docker-build docker-up docker-down deploy health auth daily rando clipped dropbox-status build-send-to-remarkable send-to-remarkable
+.PHONY: run build test test-go test-js test-cover fmt lint clean docker-build docker-up docker-down deploy health auth daily rando clipped dropbox-status build-send-to-remarkable send-to-remarkable
 
 BINARY=bin/randoread
 PORT?=8080
@@ -18,8 +18,15 @@ build:
 	go build -o $(BINARY) .
 	@echo "Binary written to $(BINARY)"
 
-test:
+test: test-go test-js
+
+test-go:
 	go test ./... -v
+
+# Frontend tests: zero-dependency node --test against a tiny fake DOM
+# (test/js/fake-dom.js), so no node_modules land in this Dropbox checkout.
+test-js:
+	node --test "test/js/*.test.js"
 
 test-cover:
 	go test ./... -cover

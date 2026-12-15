@@ -25,3 +25,9 @@ jobs:
         env:
           AUTH_TOKEN: ci-test-token
           AUTH_TOKEN_ISSUED_AT: 2026-01-01T00:00:00Z
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - run: node --test "test/js/*.test.js"
