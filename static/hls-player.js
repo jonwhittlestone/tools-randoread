@@ -61,9 +61,9 @@
 
   // Changing src aborts a pending play(), so if the user had pressed play,
   // carry on playing on the MP4 rather than leaving it paused.
-  function fallBackToMp4(video) {
+  function fallBackToMp4(video, wasPlaying) {
     var src = mp4Src(video);
-    var wasPlaying = video.paused === false;
+    if (wasPlaying === undefined) wasPlaying = video.paused === false;
     video.preload = "metadata";
     if (!src) return;
     video.src = src;
@@ -126,11 +126,14 @@
       });
       hls.on(Hls.Events.ERROR, function (event, data) {
         if (!data || !data.fatal) return; // hls.js retries non-fatal ones itself
+        // Read before destroy(): its detach calls video.load(), which
+        // resets paused to true.
+        var wasPlaying = video.paused === false;
         hls.destroy();
         live = live.filter(function (entry) {
           return entry.hls !== hls;
         });
-        fallBackToMp4(video);
+        fallBackToMp4(video, wasPlaying);
       });
       hls.loadSource(hlsSrc);
       hls.attachMedia(video);
