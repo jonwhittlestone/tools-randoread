@@ -92,6 +92,9 @@
     noteTitleRight.textContent = data.titleRight || "";
     noteContent.innerHTML = data.html;
     window.enhanceFoldableHeadings(noteContent);
+    // main-randoread.md 05.07 — Daily opens with every ## collapsed; tap a
+    // heading's ▸ (or the title, 05.04) to expand.
+    if (titleFoldActive()) window.foldAllHeadings(noteContent, TITLE_FOLD_LEVEL);
     currentNote = { path: data.path, title: data.title };
     updateTitleFoldToggle();
   }

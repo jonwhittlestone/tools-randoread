@@ -91,6 +91,19 @@
     return fold;
   }
 
+  // Fold every heading of one level — main-randoread.md 05.07 (the Daily
+  // note opens with all ## collapsed). Unlike toggleAllHeadings this is
+  // deterministic: the result never depends on the state before it, which
+  // is what a load-time default needs. Returns how many headings it folded.
+  function foldAllHeadings(container, level) {
+    if (!container) return 0;
+    var headings = container.querySelectorAll("h" + level);
+    headings.forEach(function (h) {
+      setFolded(h, true);
+    });
+    return headings.length;
+  }
+
   // True if any heading of this level is currently expanded.
   function anyHeadingExpanded(container, level) {
     if (!container) return false;
@@ -106,5 +119,6 @@
   // semantics (see sectionElements' equal-or-higher-level rule).
   window.setHeadingFolded = setFolded;
   window.toggleAllHeadings = toggleAllHeadings;
+  window.foldAllHeadings = foldAllHeadings;
   window.anyHeadingExpanded = anyHeadingExpanded;
 })();
