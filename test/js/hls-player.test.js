@@ -190,3 +190,22 @@ test("a video that hasn't started yet still switches to hls.js", async () => {
 
   assert.equal(instances.length, 1);
 });
+
+// Found in the WebKit smoke test: with hls.js's default retry policy a
+// stream whose segments keep failing takes ~30s to go fatal, so the MP4
+// fallback came far too late. Fewer, quicker retries — a few seconds.
+test("segment load errors give up after a few quick retries, so the MP4 fallback is prompt", async () => {
+  const window = setup();
+  const { container } = watchingVideo();
+  const { Hls, instances } = fakeHlsClass();
+
+  await window.attachHlsPlayers(container, { loadHls: async () => Hls });
+
+  const retry = instances[0].config.fragLoadPolicy.default.errorRetry;
+  assert.ok(retry.maxNumRetry <= 3, `maxNumRetry ${retry.maxNumRetry}`);
+  let worstCase = 0;
+  for (let i = 0; i < retry.maxNumRetry; i++) {
+    worstCase += Math.min(retry.retryDelayMs * 2 ** i, retry.maxRetryDelayMs);
+  }
+  assert.ok(worstCase <= 5000, `worst-case retry wait ${worstCase}ms`);
+});
