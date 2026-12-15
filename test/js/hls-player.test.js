@@ -228,3 +228,22 @@ test("falling back mid-play resumes playback on the MP4", async () => {
     assert.equal(plays, wantPlay, `paused=${wasPaused}`);
   }
 });
+
+// Found in the WebKit smoke test: with ManagedMediaSource, hls.js removes
+// the <video>'s <source> children when it attaches, so a fallback that
+// looked the MP4 up at error time found nothing and silently did nothing.
+test("fallback still finds the MP4 after hls.js has removed the <source> elements", async () => {
+  const window = setup();
+  const { Hls, instances } = fakeHlsClass();
+  const realAttach = Hls.prototype.attachMedia;
+  Hls.prototype.attachMedia = function (video) {
+    video.children = []; // what hls.js does under ManagedMediaSource
+    return realAttach.call(this, video);
+  };
+  const { container, video } = watchingVideo();
+  await window.attachHlsPlayers(container, { loadHls: async () => Hls });
+
+  instances[0].handlers[Hls.Events.ERROR]("hlsError", { fatal: true });
+
+  assert.equal(video.src, MP4);
+});
