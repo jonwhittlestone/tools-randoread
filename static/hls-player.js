@@ -53,10 +53,18 @@
     return source ? source.getAttribute("src") : null;
   }
 
+  // Changing src aborts a pending play(), so if the user had pressed play,
+  // carry on playing on the MP4 rather than leaving it paused.
   function fallBackToMp4(video) {
     var src = mp4Src(video);
+    var wasPlaying = video.paused === false;
     video.preload = "metadata";
-    if (src) video.src = src;
+    if (!src) return;
+    video.src = src;
+    if (wasPlaying && video.play) {
+      var p = video.play();
+      if (p && p.catch) p.catch(function () {});
+    }
   }
 
   function destroyDetached() {
