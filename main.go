@@ -186,6 +186,7 @@ func newMux(cfg Config) http.Handler {
 	mux.HandleFunc("GET /api/watching/next/status", watchingHandler.HandleNextStatus)
 	mux.HandleFunc("GET /api/watching/video", watchingHandler.HandleVideo)
 	mux.HandleFunc("GET /api/watching/thumbnail", watchingHandler.HandleThumbnail)
+	mux.HandleFunc("GET /api/watching/hls/{file}", watchingHandler.HandleHLS)
 	mux.HandleFunc("GET /api/watching/history", watchingHandler.HandleHistory)
 	mux.HandleFunc("POST /api/watching/stage/{videoID}", watchingHandler.HandleStage)
 
