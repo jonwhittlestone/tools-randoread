@@ -2,6 +2,7 @@ package watchitlater
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -214,5 +215,82 @@ func TestProxyThumbnail_PassesThroughBody(t *testing.T) {
 	}
 	if rec.Body.String() != "jpeg-bytes" {
 		t.Errorf("body = %q", rec.Body.String())
+	}
+}
+
+// HLS streaming (main-randoread.md 06.02).
+
+func TestCurrent_ParsesHLSURL(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]any{ //nolint:errcheck
+			"staged": true, "videoID": "vid1",
+			"hlsURL": "api/watching/hls/index.m3u8?v=2026-12-15T06%3A00%3A00Z",
+		})
+	}))
+	defer srv.Close()
+
+	record, err := newTestClient(t, srv).Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if record.HLSURL != "api/watching/hls/index.m3u8?v=2026-12-15T06%3A00%3A00Z" {
+		t.Errorf("HLSURL = %q", record.HLSURL)
+	}
+}
+
+func TestProxyHLS_ForwardsFileAndRange(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/watching/hls/seg00007.m4s" {
+			t.Errorf("unexpected path: %s", r.URL.Path)
+		}
+		if got := r.Header.Get("X-Auth-Token"); got != "test-token" {
+			t.Errorf("X-Auth-Token = %q", got)
+		}
+		if got := r.Header.Get("Range"); got != "bytes=0-99" {
+			t.Errorf("Range = %q", got)
+		}
+		w.Header().Set("Content-Type", "video/iso.segment")
+		w.WriteHeader(http.StatusPartialContent)
+		w.Write([]byte("segment-bytes")) //nolint:errcheck
+	}))
+	defer srv.Close()
+
+	req := httptest.NewRequest(http.MethodGet, "/api/watching/hls/seg00007.m4s", nil)
+	req.Header.Set("Range", "bytes=0-99")
+	rec := httptest.NewRecorder()
+	if err := newTestClient(t, srv).ProxyHLS(rec, req, "seg00007.m4s"); err != nil {
+		t.Fatal(err)
+	}
+	if rec.Code != http.StatusPartialContent || rec.Body.String() != "segment-bytes" {
+		t.Errorf("got %d %q", rec.Code, rec.Body.String())
+	}
+	if rec.Header().Get("Content-Type") != "video/iso.segment" {
+		t.Errorf("Content-Type = %q", rec.Header().Get("Content-Type"))
+	}
+}
+
+func TestHLSPlaylist_ReturnsBody(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/api/watching/hls/index.m3u8" {
+			t.Errorf("unexpected path: %s", r.URL.Path)
+		}
+		w.Write([]byte("#EXTM3U\n")) //nolint:errcheck
+	}))
+	defer srv.Close()
+
+	body, err := newTestClient(t, srv).HLSPlaylist()
+	if err != nil || string(body) != "#EXTM3U\n" {
+		t.Errorf("HLSPlaylist() = %q, %v", body, err)
+	}
+}
+
+func TestHLSPlaylist_NotSegmentedIsErrNoHLS(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	if _, err := newTestClient(t, srv).HLSPlaylist(); !errors.Is(err, ErrNoHLS) {
+		t.Errorf("err = %v, want ErrNoHLS", err)
 	}
 }

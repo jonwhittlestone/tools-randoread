@@ -1,0 +1,158 @@
+// main-randoread.md 06.02 — Watching It Later plays the HLS stream when the
+// server has one (data-hls-src), falling back to the MP4 <source>.
+// Run with `make test-js`.
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { FakeElement, loadStaticScript, dispatch } = require("./fake-dom");
+
+const HLS = "api/watching/hls/index.m3u8?v=1&token=t";
+const MP4 = "api/watching/video?v=1&token=t";
+
+function watchingVideo({ native = "", hls = HLS } = {}) {
+  const container = new FakeElement("div");
+  const video = container.appendChild(new FakeElement("video"));
+  if (hls) video.setAttribute("data-hls-src", hls);
+  video.preload = hls ? "none" : "metadata";
+  video.canPlayType = (type) => (type === "application/vnd.apple.mpegurl" ? native : "");
+  const source = video.appendChild(new FakeElement("source"));
+  source.setAttribute("src", MP4);
+  return { container, video };
+}
+
+// A stand-in for the hls.js library's Hls class.
+function fakeHlsClass({ supported = true } = {}) {
+  const instances = [];
+  class Hls {
+    static isSupported() {
+      return supported;
+    }
+    constructor(config) {
+      this.config = config;
+      this.handlers = {};
+      this.destroyed = false;
+      instances.push(this);
+    }
+    loadSource(src) {
+      this.src = src;
+    }
+    attachMedia(video) {
+      this.video = video;
+    }
+    on(event, fn) {
+      this.handlers[event] = fn;
+    }
+    destroy() {
+      this.destroyed = true;
+    }
+  }
+  Hls.Events = { ERROR: "hlsError" };
+  return { Hls, instances };
+}
+
+function setup() {
+  return loadStaticScript("hls-player.js");
+}
+
+test("attachHlsPlayers is exposed on window", () => {
+  assert.equal(typeof setup().attachHlsPlayers, "function");
+});
+
+test("native HLS (Safari/iOS): plays the playlist directly, never loads hls.js", async () => {
+  const window = setup();
+  const { container, video } = watchingVideo({ native: "maybe" });
+  let loaded = false;
+
+  await window.attachHlsPlayers(container, { loadHls: async () => ((loaded = true), null) });
+
+  assert.equal(video.src, HLS);
+  assert.equal(video.preload, "metadata");
+  assert.equal(loaded, false);
+});
+
+test("native HLS error falls back to the MP4", async () => {
+  const window = setup();
+  const { container, video } = watchingVideo({ native: "probably" });
+  await window.attachHlsPlayers(container, { loadHls: async () => null });
+
+  dispatch(video, "error");
+
+  assert.equal(video.src, MP4);
+});
+
+test("no native HLS: loads hls.js and attaches it to the video", async () => {
+  const window = setup();
+  const { container, video } = watchingVideo();
+  const { Hls, instances } = fakeHlsClass();
+
+  await window.attachHlsPlayers(container, { loadHls: async () => Hls });
+
+  assert.equal(instances.length, 1);
+  assert.equal(instances[0].src, HLS);
+  assert.equal(instances[0].video, video);
+  assert.equal(video.src, undefined, "hls.js owns the media source, not video.src");
+});
+
+test("a fatal hls.js error destroys it and falls back to the MP4", async () => {
+  const window = setup();
+  const { container, video } = watchingVideo();
+  const { Hls, instances } = fakeHlsClass();
+  await window.attachHlsPlayers(container, { loadHls: async () => Hls });
+
+  instances[0].handlers[Hls.Events.ERROR]("hlsError", { fatal: true, type: "networkError" });
+
+  assert.equal(instances[0].destroyed, true);
+  assert.equal(video.src, MP4);
+  assert.equal(video.preload, "metadata");
+});
+
+test("a non-fatal hls.js error is left for hls.js to recover from", async () => {
+  const window = setup();
+  const { container, video } = watchingVideo();
+  const { Hls, instances } = fakeHlsClass();
+  await window.attachHlsPlayers(container, { loadHls: async () => Hls });
+
+  instances[0].handlers[Hls.Events.ERROR]("hlsError", { fatal: false });
+
+  assert.equal(instances[0].destroyed, false);
+  assert.equal(video.src, undefined);
+});
+
+test("neither native HLS nor hls.js support: keeps the MP4 and re-enables its preload", async () => {
+  const window = setup();
+  for (const loadHls of [async () => null, async () => fakeHlsClass({ supported: false }).Hls]) {
+    const { container, video } = watchingVideo();
+    await window.attachHlsPlayers(container, { loadHls });
+    assert.equal(video.src, undefined);
+    assert.equal(video.preload, "metadata");
+  }
+});
+
+test("videos without data-hls-src are left alone", async () => {
+  const window = setup();
+  const { container, video } = watchingVideo({ hls: null, native: "maybe" });
+  let loaded = false;
+
+  await window.attachHlsPlayers(container, { loadHls: async () => ((loaded = true), null) });
+
+  assert.equal(video.src, undefined);
+  assert.equal(loaded, false);
+});
+
+// app.js replaces the Watching markup wholesale on every render; the old
+// <video>'s hls.js instance would otherwise keep buffering in the background.
+test("re-rendering destroys hls.js instances whose video is gone", async () => {
+  const window = setup();
+  const { Hls, instances } = fakeHlsClass();
+  const first = watchingVideo();
+  await window.attachHlsPlayers(first.container, { loadHls: async () => Hls });
+
+  first.video.isConnected = false;
+  const second = watchingVideo();
+  second.video.isConnected = true;
+  await window.attachHlsPlayers(second.container, { loadHls: async () => Hls });
+
+  assert.equal(instances[0].destroyed, true);
+  assert.equal(instances[1].destroyed, false);
+});

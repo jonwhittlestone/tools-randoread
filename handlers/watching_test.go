@@ -31,6 +31,10 @@ type fakeWatchitlaterClient struct {
 	historyErr    error
 	stageVideoErr error
 	stagedVideoID string
+	// HLS (main-randoread.md 06.02)
+	hlsFiles       []string
+	hlsPlaylist    []byte
+	hlsPlaylistErr error
 }
 
 func (f *fakeWatchitlaterClient) Current() (*watchitlater.Record, error) {
