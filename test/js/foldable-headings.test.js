@@ -4,7 +4,7 @@
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { buildContainer, loadStaticScript } = require("./fake-dom");
+const { FakeElement, buildContainer, loadStaticScript, click } = require("./fake-dom");
 
 function dailyLike() {
   return buildContainer([
@@ -94,4 +94,44 @@ test("returns how many headings it folded; copes with none or a missing containe
   assert.equal(window.foldAllHeadings(container, 2), 3);
   assert.equal(window.foldAllHeadings(buildContainer([["p", "no headings"]]), 2), 0);
   assert.equal(window.foldAllHeadings(null, 2), 0);
+});
+
+// "the user must click the heading or the arrow to expand"
+test("clicking the heading itself (not just the arrow) toggles its section", () => {
+  const { window, container } = setup();
+  window.foldAllHeadings(container, 2);
+  const log = container.querySelectorAll("h2")[1];
+
+  click(window, log);
+  assert.ok(!isFolded(log), "first click expands");
+  assert.equal(log.querySelector(".heading-fold-toggle").textContent, "▾");
+
+  click(window, log);
+  assert.ok(isFolded(log), "second click folds again");
+});
+
+test("clicking the arrow still toggles exactly once", () => {
+  const { window, container } = setup();
+  window.foldAllHeadings(container, 2);
+  const log = container.querySelectorAll("h2")[1];
+
+  click(window, log.querySelector(".heading-fold-toggle"));
+  assert.ok(!isFolded(log));
+});
+
+test("clicking a link inside a heading follows the link, not the fold", () => {
+  const { window, container } = setup();
+  window.foldAllHeadings(container, 2);
+  const log = container.querySelectorAll("h2")[1];
+  const link = log.appendChild(new FakeElement("a"));
+
+  click(window, link);
+  assert.ok(isFolded(log));
+});
+
+test("foldable headings are marked so CSS can show a pointer cursor", () => {
+  const { container } = setup();
+  container.querySelectorAll("h1, h2, h3").forEach((h) =>
+    assert.ok(h.classList.contains("heading-foldable")),
+  );
 });

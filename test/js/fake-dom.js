@@ -143,4 +143,10 @@ function loadStaticScript(name) {
   return window;
 }
 
-module.exports = { FakeElement, buildContainer, loadStaticScript };
+// Simulates a click bubbling to document.body, where foldable-headings.js
+// has its one delegated listener.
+function click(window, target) {
+  (window.document.body.listeners.click || []).forEach((fn) => fn({ target }));
+}
+
+module.exports = { FakeElement, buildContainer, loadStaticScript, click };
