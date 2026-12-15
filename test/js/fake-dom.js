@@ -87,6 +87,9 @@ class FakeElement {
   getAttribute(name) {
     return name in this.attributes ? this.attributes[name] : null;
   }
+  removeAttribute(name) {
+    delete this.attributes[name];
+  }
   matches(selector) {
     return selector.split(",").some((s) => matchesOne(this, s));
   }
@@ -143,10 +146,15 @@ function loadStaticScript(name) {
   return window;
 }
 
+// Fires every listener registered on el for type (no bubbling).
+function dispatch(el, type, event) {
+  (el.listeners[type] || []).forEach((fn) => fn(Object.assign({ target: el }, event)));
+}
+
 // Simulates a click bubbling to document.body, where foldable-headings.js
 // has its one delegated listener.
 function click(window, target) {
   (window.document.body.listeners.click || []).forEach((fn) => fn({ target }));
 }
 
-module.exports = { FakeElement, buildContainer, loadStaticScript, click };
+module.exports = { FakeElement, buildContainer, loadStaticScript, click, dispatch };

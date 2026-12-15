@@ -97,6 +97,9 @@
     // main-randoread.md 05.07 — Daily opens with every ## collapsed; tap a
     // heading's ▸ (or the title, 05.04) to expand.
     if (titleFoldActive()) window.foldAllHeadings(noteContent, TITLE_FOLD_LEVEL);
+    // main-randoread.md 06.02 — Watching It Later's <video data-hls-src>
+    // streams HLS where possible (no-op for every other render).
+    window.attachHlsPlayers(noteContent);
     currentNote = { path: data.path, title: data.title };
     updateTitleFoldToggle();
   }

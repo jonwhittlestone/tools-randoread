@@ -2,11 +2,13 @@ package handlers
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"html"
 	"log"
 	"net/http"
 	"net/url"
+	"regexp"
 	"strings"
 	"time"
 
@@ -23,6 +25,8 @@ type WatchitlaterClient interface {
 	SetEmoji(videoID, emoji string) error
 	ProxyVideo(w http.ResponseWriter, r *http.Request) error
 	ProxyThumbnail(w http.ResponseWriter, r *http.Request) error
+	ProxyHLS(w http.ResponseWriter, r *http.Request, file string) error
+	HLSPlaylist() ([]byte, error)
 	History() ([]watchitlater.HistoryRecord, error)
 	StageVideo(videoID string) error
 }
@@ -267,6 +271,66 @@ func (h *WatchingHandler) HandleVideo(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
+// hlsFilePattern is every file name tools-watchitlater's HLS segmenter
+// writes — and the only names HandleHLS will proxy.
+var hlsFilePattern = regexp.MustCompile(`^(index\.m3u8|init\.mp4|seg[0-9]{5,}\.m4s)$`)
+
+// HandleHLS serves GET /api/watching/hls/{file} — the staged video's HLS
+// stream (main-randoread.md 06.02). Segments stream straight through like
+// the MP4; the playlist is rewritten so its relative segment URIs carry
+// the auth token (see rewriteHLSPlaylist).
+func (h *WatchingHandler) HandleHLS(w http.ResponseWriter, r *http.Request) {
+	file := r.PathValue("file")
+	if !hlsFilePattern.MatchString(file) {
+		writeJSONError(w, http.StatusNotFound, "no such HLS file")
+		return
+	}
+	if file != "index.m3u8" {
+		if err := h.Client.ProxyHLS(w, r, file); err != nil {
+			log.Printf("randoread: watching: proxy hls %s error: %v", file, err)
+		}
+		return
+	}
+
+	playlist, err := h.Client.HLSPlaylist()
+	if errors.Is(err, watchitlater.ErrNoHLS) {
+		writeJSONError(w, http.StatusNotFound, "no HLS stream for the staged video")
+		return
+	}
+	if err != nil {
+		log.Printf("randoread: watching: hls playlist error: %v", err)
+		writeJSONError(w, http.StatusBadGateway, "failed to fetch HLS playlist")
+		return
+	}
+	w.Header().Set("Content-Type", "application/vnd.apple.mpegurl")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Write([]byte(rewriteHLSPlaylist(string(playlist), h.AuthToken))) //nolint:errcheck
+}
+
+// hlsMapURI matches the init segment's URI in an #EXT-X-MAP tag.
+var hlsMapURI = regexp.MustCompile(`URI="([^"]*)"`)
+
+// rewriteHLSPlaylist appends ?token= to every URI in an HLS playlist — the
+// media segment lines and the #EXT-X-MAP init segment. They're relative,
+// so the token on the playlist's own URL doesn't carry over to them, and
+// Safari's native HLS can't add an X-Auth-Token header. Same query-param
+// approach the <video src> already uses (withToken).
+func rewriteHLSPlaylist(playlist, authToken string) string {
+	lines := strings.Split(playlist, "\n")
+	for i, line := range lines {
+		switch {
+		case strings.HasPrefix(line, "#EXT-X-MAP:"):
+			lines[i] = hlsMapURI.ReplaceAllStringFunc(line, func(m string) string {
+				uri := hlsMapURI.FindStringSubmatch(m)[1]
+				return `URI="` + withToken(uri, authToken) + `"`
+			})
+		case line != "" && !strings.HasPrefix(line, "#"):
+			lines[i] = withToken(line, authToken)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
 // HandleThumbnail serves GET /api/watching/thumbnail.
 func (h *WatchingHandler) HandleThumbnail(w http.ResponseWriter, r *http.Request) {
 	if err := h.Client.ProxyThumbnail(w, r); err != nil {
@@ -321,9 +385,17 @@ func recordHTML(r *watchitlater.Record, authToken string) string {
 	videoURL := withToken(r.VideoURL, authToken)
 	thumbnailURL := withToken(r.ThumbnailURL, authToken)
 
+	// With an HLS stream (06.02), static/hls-player.js plays that instead
+	// and the MP4 <source> stays as the fallback — so don't preload the
+	// MP4's index (several MB for a long video), which HLS makes moot.
+	videoAttrs := ` preload="metadata"`
+	if r.HLSURL != "" {
+		videoAttrs = fmt.Sprintf(` preload="none" data-hls-src="%s"`, html.EscapeString(withToken(r.HLSURL, authToken)))
+	}
+
 	return fmt.Sprintf(
 		`<div class="watching">`+
-			`<video controls preload="metadata" poster="%s"><source src="%s">🎬 <a href="%s">%s</a></video>`+
+			`<video controls%s poster="%s"><source src="%s">🎬 <a href="%s">%s</a></video>`+
 			`<dl class="watching-meta">`+
 			`<dt>Title</dt><dd>%s</dd>`+
 			`<dt>YouTube</dt><dd><a href="%s" target="_blank" rel="noopener">%s</a></dd>`+
@@ -336,7 +408,7 @@ func recordHTML(r *watchitlater.Record, authToken string) string {
 			`<button type="button" class="watching-next-btn"%s data-video-id="%s">%s</button>`+
 			notesHTML+
 			`</div>`,
-		html.EscapeString(thumbnailURL), html.EscapeString(videoURL), html.EscapeString(videoURL), html.EscapeString(r.Title),
+		videoAttrs, html.EscapeString(thumbnailURL), html.EscapeString(videoURL), html.EscapeString(videoURL), html.EscapeString(r.Title),
 		html.EscapeString(r.Title),
 		html.EscapeString(r.YoutubeURL), html.EscapeString(r.YoutubeURL),
 		html.EscapeString(r.DownloadedAt), html.EscapeString(r.UploadedAt), r.PlaylistRank,

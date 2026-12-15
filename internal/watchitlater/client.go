@@ -9,6 +9,7 @@ package watchitlater
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -46,6 +47,10 @@ type Record struct {
 	Emoji        string `json:"emoji"`
 	VideoURL     string `json:"videoURL"`
 	ThumbnailURL string `json:"thumbnailURL"`
+	// HLSURL is the staged video's HLS playlist (main-randoread.md 06.02),
+	// present only once tools-watchitlater has finished segmenting it —
+	// empty means "play VideoURL".
+	HLSURL string `json:"hlsURL"`
 	// DailyLimitReached is true once "Get Next Video" has already been
 	// used today (Europe/London, 4pm reset) — see tools-watchitlater's
 	// handlers/period.go for the period boundary this mirrors.
@@ -179,6 +184,38 @@ func (c *Client) SetEmoji(videoID, emoji string) error {
 // never talks to tools-watchitlater directly.
 func (c *Client) ProxyVideo(w http.ResponseWriter, r *http.Request) error {
 	return c.proxyGet(w, r, "api/watching/video")
+}
+
+// ErrNoHLS means the staged video has no HLS segments (yet) — play the MP4.
+var ErrNoHLS = errors.New("watchitlater: staged video has no HLS stream")
+
+// ProxyHLS streams one of the staged video's HLS files (init segment or a
+// media segment) to w, forwarding Range like ProxyVideo. file must already
+// be validated by the caller.
+func (c *Client) ProxyHLS(w http.ResponseWriter, r *http.Request, file string) error {
+	return c.proxyGet(w, r, "api/watching/hls/"+file)
+}
+
+// HLSPlaylist fetches the staged video's HLS playlist — small text, fetched
+// whole (unlike ProxyHLS) so the caller can rewrite its segment URIs.
+func (c *Client) HLSPlaylist() ([]byte, error) {
+	const path = "api/watching/hls/index.m3u8"
+	req, err := c.newRequest(http.MethodGet, path, nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := c.httpClient().Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("get %s: %w", path, err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode == http.StatusNotFound {
+		return nil, ErrNoHLS
+	}
+	if resp.StatusCode != http.StatusOK {
+		return nil, fmt.Errorf("get %s: unexpected status %d", path, resp.StatusCode)
+	}
+	return io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 }
 
 // ProxyThumbnail streams the currently staged thumbnail's bytes to w.
