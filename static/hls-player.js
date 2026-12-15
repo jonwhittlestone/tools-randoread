@@ -48,9 +48,15 @@
     return hlsJsPromise;
   }
 
+  // The MP4 fallback URL, read once before hls.js attaches: under
+  // ManagedMediaSource (WebKit) hls.js removes the <video>'s <source>
+  // children, so it can't be looked up again at error time.
   function mp4Src(video) {
-    var source = video.querySelector("source");
-    return source ? source.getAttribute("src") : null;
+    if (video.__mp4Src === undefined) {
+      var source = video.querySelector("source");
+      video.__mp4Src = source ? source.getAttribute("src") : null;
+    }
+    return video.__mp4Src;
   }
 
   // Changing src aborts a pending play(), so if the user had pressed play,
@@ -79,6 +85,7 @@
 
   function attachOne(video, loadHls) {
     var hlsSrc = video.getAttribute("data-hls-src");
+    mp4Src(video); // remember it now, while the <source> is still there
 
     if (video.canPlayType && video.canPlayType(HLS_MIME)) {
       video.preload = "metadata";
