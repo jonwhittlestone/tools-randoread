@@ -91,6 +91,10 @@
         video.preload = "metadata"; // the MP4 <source> plays as before
         return;
       }
+      // Play was tapped while hls.js was still loading, so the MP4 <source>
+      // is already playing — attaching now would swap the source under it,
+      // jumping back to 0:00 and pausing. Let the MP4 carry on.
+      if (!video.paused || video.currentTime > 0) return;
       var hls = new Hls({ maxBufferLength: 30 });
       hls.on(Hls.Events.ERROR, function (event, data) {
         if (!data || !data.fatal) return; // hls.js retries non-fatal ones itself

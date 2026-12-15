@@ -15,6 +15,8 @@ function watchingVideo({ native = "", hls = HLS } = {}) {
   const video = container.appendChild(new FakeElement("video"));
   if (hls) video.setAttribute("data-hls-src", hls);
   video.preload = hls ? "none" : "metadata";
+  video.paused = true; // like a real, not-yet-played <video>
+  video.currentTime = 0;
   video.canPlayType = (type) => (type === "application/vnd.apple.mpegurl" ? native : "");
   const source = video.appendChild(new FakeElement("source"));
   source.setAttribute("src", MP4);
