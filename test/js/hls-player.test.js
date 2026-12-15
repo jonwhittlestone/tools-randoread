@@ -209,3 +209,22 @@ test("segment load errors give up after a few quick retries, so the MP4 fallback
   }
   assert.ok(worstCase <= 5000, `worst-case retry wait ${worstCase}ms`);
 });
+
+// Found in the WebKit smoke test: switching src to the MP4 aborts the
+// user's pending play(), leaving the fallback paused until tapped again.
+test("falling back mid-play resumes playback on the MP4", async () => {
+  const window = setup();
+  const { Hls, instances } = fakeHlsClass();
+  for (const [wasPaused, wantPlay] of [[false, 1], [true, 0]]) {
+    const { container, video } = watchingVideo();
+    let plays = 0;
+    video.play = () => ((plays += 1), Promise.resolve());
+    await window.attachHlsPlayers(container, { loadHls: async () => Hls });
+
+    video.paused = wasPaused;
+    instances[instances.length - 1].handlers[Hls.Events.ERROR]("hlsError", { fatal: true });
+
+    assert.equal(video.src, MP4);
+    assert.equal(plays, wantPlay, `paused=${wasPaused}`);
+  }
+});
