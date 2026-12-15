@@ -156,3 +156,35 @@ test("re-rendering destroys hls.js instances whose video is gone", async () => {
   assert.equal(instances[0].destroyed, true);
   assert.equal(instances[1].destroyed, false);
 });
+
+// Found in the WebKit smoke test: tapping play before hls.js has loaded
+// starts the MP4 <source>; attaching hls.js afterwards swapped the source
+// under the playing video, resetting it to 0:00 and pausing it.
+test("if the MP4 already started before hls.js loaded, keep playing the MP4", async () => {
+  const window = setup();
+  const { Hls, instances } = fakeHlsClass();
+  for (const state of [{ paused: false, currentTime: 0 }, { paused: true, currentTime: 12 }]) {
+    const { container, video } = watchingVideo();
+    video.paused = true;
+    video.currentTime = 0;
+    await window.attachHlsPlayers(container, {
+      loadHls: async () => {
+        Object.assign(video, state); // the user hit play while hls.js was loading
+        return Hls;
+      },
+    });
+    assert.equal(instances.length, 0, `state ${JSON.stringify(state)}: hls.js must not take over`);
+  }
+});
+
+test("a video that hasn't started yet still switches to hls.js", async () => {
+  const window = setup();
+  const { container, video } = watchingVideo();
+  video.paused = true;
+  video.currentTime = 0;
+  const { Hls, instances } = fakeHlsClass();
+
+  await window.attachHlsPlayers(container, { loadHls: async () => Hls });
+
+  assert.equal(instances.length, 1);
+});
