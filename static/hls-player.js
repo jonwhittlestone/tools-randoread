@@ -95,7 +95,20 @@
       // is already playing — attaching now would swap the source under it,
       // jumping back to 0:00 and pausing. Let the MP4 carry on.
       if (!video.paused || video.currentTime > 0) return;
-      var hls = new Hls({ maxBufferLength: 30 });
+      var hls = new Hls({
+        maxBufferLength: 30,
+        // hls.js's defaults retry a failing segment for ~30s before giving
+        // up; three quick retries (~3.5s) is plenty for a blip, and then
+        // the MP4 fallback below takes over.
+        fragLoadPolicy: {
+          default: {
+            maxTimeToFirstByteMs: 10000,
+            maxLoadTimeMs: 120000,
+            timeoutRetry: { maxNumRetry: 2, retryDelayMs: 0, maxRetryDelayMs: 0 },
+            errorRetry: { maxNumRetry: 3, retryDelayMs: 500, maxRetryDelayMs: 2000 },
+          },
+        },
+      });
       hls.on(Hls.Events.ERROR, function (event, data) {
         if (!data || !data.fatal) return; // hls.js retries non-fatal ones itself
         hls.destroy();
