@@ -247,3 +247,25 @@ test("fallback still finds the MP4 after hls.js has removed the <source> element
 
   assert.equal(video.src, MP4);
 });
+
+// Found in the WebKit smoke test: hls.destroy() detaches by calling
+// video.load(), which resets paused to true — so "was it playing?" must be
+// read before destroying, or the MP4 fallback never resumes.
+test("resumes on the MP4 even though hls.destroy() resets paused", async () => {
+  const window = setup();
+  const { Hls, instances } = fakeHlsClass();
+  const { container, video } = watchingVideo();
+  let plays = 0;
+  video.play = () => ((plays += 1), Promise.resolve());
+  await window.attachHlsPlayers(container, { loadHls: async () => Hls });
+  instances[0].destroy = function () {
+    this.destroyed = true;
+    video.paused = true; // what the real detach's video.load() does
+  };
+
+  video.paused = false;
+  instances[0].handlers[Hls.Events.ERROR]("hlsError", { fatal: true });
+
+  assert.equal(video.src, MP4);
+  assert.equal(plays, 1);
+});
