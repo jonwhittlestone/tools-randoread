@@ -203,6 +203,24 @@
 
   imagePreviewRemoveBtn.addEventListener("click", clearAttachedImage);
 
+  // Paste an image to attach it (main-randoread.md 05.08). Listened for on
+  // document so it works with focus in the caption input or anywhere else
+  // on the Daily page (paste bubbles up from the input). Only acts while
+  // the bar is showing and oh-two is reachable — the same conditions under
+  // which 📎 is usable. Feature-detected rather than browser-sniffed: if
+  // the paste carries no image File, the browser's normal paste goes ahead
+  // and 📎 remains the way in.
+  document.addEventListener("paste", function (e) {
+    if (bar.classList.contains("hidden") || !available) return;
+    var file = window.imageFromClipboard && window.imageFromClipboard(e.clipboardData);
+    if (!file) return;
+    e.preventDefault();
+    // Forget any earlier picker choice, so re-picking that same file still
+    // fires the input's change event.
+    imageInput.value = "";
+    attachImage(file);
+  });
+
   // sendBtn.disabled has two independent reasons to be true — mid-request
   // (setSending) and NanoClaw unreachable (updateBarVisibility) — compose
   // them here rather than letting whichever ran last clobber the other
