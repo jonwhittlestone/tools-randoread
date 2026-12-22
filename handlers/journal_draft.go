@@ -3,6 +3,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -81,6 +82,10 @@ type journalDraftRequest struct {
 	NowISO string `json:"nowIso"`
 }
 
+// journalBusyMessage is shown in the oh-two bar when NanoClaw is already
+// drafting as many entries as it allows (main-randoread.md 05.08.04).
+const journalBusyMessage = "oh-two is busy, try again in a moment"
+
 // HandleDraft serves POST /api/journal/draft. Read-only against Dropbox
 // (Download only) — nothing is written until HandleApply.
 func (h *JournalDraftHandler) HandleDraft(w http.ResponseWriter, r *http.Request) {
@@ -99,6 +104,10 @@ func (h *JournalDraftHandler) HandleDraft(w http.ResponseWriter, r *http.Request
 	}
 
 	result, err := h.Client.Draft(r.Context(), string(raw), req.UserText, now.Format(time.RFC3339))
+	if errors.Is(err, journaldraft.ErrBusy) {
+		writeJSONError(w, http.StatusTooManyRequests, journalBusyMessage)
+		return
+	}
 	if err != nil {
 		writeJSONError(w, http.StatusBadGateway, "failed to draft journal entry")
 		return

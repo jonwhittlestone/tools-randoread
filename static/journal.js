@@ -179,9 +179,11 @@
     imageInput.click();
   });
 
-  imageInput.addEventListener("change", function () {
-    var file = imageInput.files && imageInput.files[0];
-    if (!file) return;
+  // One path for every way a photo gets attached — the 📎 picker and, see
+  // main-randoread.md 05.08, pasting an image — so preview, placeholder
+  // and focus behave the same whichever was used.
+  function attachImage(file) {
+    if (imagePreviewThumb.src) URL.revokeObjectURL(imagePreviewThumb.src);
     attachedImageFile = file;
     imagePreviewThumb.src = URL.createObjectURL(file);
     imagePreview.classList.remove("hidden");
@@ -191,9 +193,33 @@
     // rather than requiring a caption silently.
     input.placeholder = captionPlaceholder;
     input.focus();
+  }
+
+  imageInput.addEventListener("change", function () {
+    var file = imageInput.files && imageInput.files[0];
+    if (!file) return;
+    attachImage(file);
   });
 
   imagePreviewRemoveBtn.addEventListener("click", clearAttachedImage);
+
+  // Paste an image to attach it (main-randoread.md 05.08). Listened for on
+  // document so it works with focus in the caption input or anywhere else
+  // on the Daily page (paste bubbles up from the input). Only acts while
+  // the bar is showing and oh-two is reachable — the same conditions under
+  // which 📎 is usable. Feature-detected rather than browser-sniffed: if
+  // the paste carries no image File, the browser's normal paste goes ahead
+  // and 📎 remains the way in.
+  document.addEventListener("paste", function (e) {
+    if (bar.classList.contains("hidden") || !available) return;
+    var file = window.imageFromClipboard && window.imageFromClipboard(e.clipboardData);
+    if (!file) return;
+    e.preventDefault();
+    // Forget any earlier picker choice, so re-picking that same file still
+    // fires the input's change event.
+    imageInput.value = "";
+    attachImage(file);
+  });
 
   // sendBtn.disabled has two independent reasons to be true — mid-request
   // (setSending) and NanoClaw unreachable (updateBarVisibility) — compose
@@ -392,6 +418,11 @@
 
   // --- Send ---
   function send() {
+    // The Send button is disabled while a draft is in flight, but Enter in
+    // the input isn't — without this, pressing Enter again during a slow
+    // (cold-start) draft sent duplicates, and NanoClaw rejected the extra
+    // ones as "too many in flight" (main-randoread.md 05.08.04).
+    if (sending) return;
     var text = input.value.trim();
     // A caption is mandatory when a photo is attached — this same empty
     // check already covers that, no separate validation needed: an

@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -173,5 +174,28 @@ func TestJournalDraftHandler_HandleDraft_ClientFails(t *testing.T) {
 
 	if w.Code != http.StatusBadGateway {
 		t.Errorf("status = %d, want 502", w.Code)
+	}
+}
+
+// main-randoread.md 05.08.04 — when oh-two is busy (NanoClaw's in-flight
+// cap), say so with a 429 and a message worth showing, instead of the
+// generic 502 "failed to draft journal entry".
+func TestJournalDraftHandler_HandleDraft_ClientBusy(t *testing.T) {
+	notePath := "/vault/periodic/daily/2026-08-14-W33-Fri.md"
+	downloader := &fakeDownloader{files: map[string][]byte{notePath: []byte("note")}}
+	client := &fakeJournalDraftClient{err: fmt.Errorf("draft journal entry: %w", journaldraft.ErrBusy)}
+	h := NewJournalDraftHandler(downloader, client, "/vault", fixedNow)
+
+	body, _ := json.Marshal(map[string]string{"userText": "hello"}) //nolint:errcheck
+	w := httptest.NewRecorder()
+	h.HandleDraft(w, httptest.NewRequest(http.MethodPost, "/api/journal/draft", bytes.NewReader(body)))
+
+	if w.Code != http.StatusTooManyRequests {
+		t.Errorf("status = %d, want 429", w.Code)
+	}
+	var resp map[string]string
+	json.NewDecoder(w.Body).Decode(&resp) //nolint:errcheck
+	if resp["error"] != journalBusyMessage {
+		t.Errorf("error = %q, want %q", resp["error"], journalBusyMessage)
 	}
 }
