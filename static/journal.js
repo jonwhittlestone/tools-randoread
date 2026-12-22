@@ -418,6 +418,11 @@
 
   // --- Send ---
   function send() {
+    // The Send button is disabled while a draft is in flight, but Enter in
+    // the input isn't — without this, pressing Enter again during a slow
+    // (cold-start) draft sent duplicates, and NanoClaw rejected the extra
+    // ones as "too many in flight" (main-randoread.md 05.08.04).
+    if (sending) return;
     var text = input.value.trim();
     // A caption is mandatory when a photo is attached — this same empty
     // check already covers that, no separate validation needed: an
