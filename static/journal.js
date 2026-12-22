@@ -179,9 +179,11 @@
     imageInput.click();
   });
 
-  imageInput.addEventListener("change", function () {
-    var file = imageInput.files && imageInput.files[0];
-    if (!file) return;
+  // One path for every way a photo gets attached — the 📎 picker and, see
+  // main-randoread.md 05.08, pasting an image — so preview, placeholder
+  // and focus behave the same whichever was used.
+  function attachImage(file) {
+    if (imagePreviewThumb.src) URL.revokeObjectURL(imagePreviewThumb.src);
     attachedImageFile = file;
     imagePreviewThumb.src = URL.createObjectURL(file);
     imagePreview.classList.remove("hidden");
@@ -191,6 +193,12 @@
     // rather than requiring a caption silently.
     input.placeholder = captionPlaceholder;
     input.focus();
+  }
+
+  imageInput.addEventListener("change", function () {
+    var file = imageInput.files && imageInput.files[0];
+    if (!file) return;
+    attachImage(file);
   });
 
   imagePreviewRemoveBtn.addEventListener("click", clearAttachedImage);
