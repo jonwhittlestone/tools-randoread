@@ -3,6 +3,7 @@ package journaldraft
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -109,6 +110,36 @@ func TestDraft_NonOKStatus(t *testing.T) {
 	_, err := c.Draft(context.Background(), "note", "text", "2026-08-14T11:12:00+01:00")
 	if err == nil {
 		t.Fatal("Draft() error = nil, want an error for a non-200 response")
+	}
+}
+
+// main-randoread.md 05.08.04 — NanoClaw answers 429 when it already has
+// its maximum of drafts in flight. That's "busy, try again", not a failure,
+// so the client reports it as ErrBusy for the handler to pass on.
+func TestDraft_TooManyRequestsIsErrBusy(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+		w.Write([]byte(`{"error":"too many journal draft requests in flight"}`)) //nolint:errcheck
+	}))
+	defer srv.Close()
+
+	c := newTestClient(t, srv)
+	_, err := c.Draft(context.Background(), "note", "text", "2026-08-14T11:12:00+01:00")
+	if !errors.Is(err, ErrBusy) {
+		t.Fatalf("Draft() error = %v, want ErrBusy", err)
+	}
+}
+
+func TestDraft_OtherNonOKStatusIsNotErrBusy(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadGateway)
+	}))
+	defer srv.Close()
+
+	c := newTestClient(t, srv)
+	_, err := c.Draft(context.Background(), "note", "text", "2026-08-14T11:12:00+01:00")
+	if err == nil || errors.Is(err, ErrBusy) {
+		t.Fatalf("Draft() error = %v, want a non-ErrBusy error", err)
 	}
 }
 
