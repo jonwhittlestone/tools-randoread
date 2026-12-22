@@ -15,6 +15,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -97,6 +98,11 @@ type Result struct {
 	Reply             string `json:"reply"`
 }
 
+// ErrBusy means NanoClaw turned a draft away because it already has its
+// maximum number in flight (HTTP 429). It's "try again in a moment", not a
+// failure — see main-randoread.md 05.08.04.
+var ErrBusy = errors.New("journal draft service busy")
+
 // Draft asks NanoClaw to classify userText against dailyNoteRaw's headings
 // and draft the line to insert. nowISO is the current local time
 // (RFC3339) — NanoClaw uses it to timestamp the drafted bullet, so it must
@@ -129,6 +135,9 @@ func (c *Client) Draft(ctx context.Context, dailyNoteRaw, userText, nowISO strin
 	}
 	defer resp.Body.Close()
 
+	if resp.StatusCode == http.StatusTooManyRequests {
+		return nil, fmt.Errorf("draft journal entry: %w", ErrBusy)
+	}
 	if resp.StatusCode != http.StatusOK {
 		msg, _ := io.ReadAll(resp.Body) //nolint:errcheck
 		return nil, fmt.Errorf("draft journal entry: unexpected status %d: %s", resp.StatusCode, msg)
