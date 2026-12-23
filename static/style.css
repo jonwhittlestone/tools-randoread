@@ -938,7 +938,10 @@ a:hover {
 .journal-bar {
   position: fixed;
   left: 50%;
-  bottom: 16px;
+  /* --keyboard-inset: lifts the bar above the on-screen keyboard where the
+     browser ignores interactive-widget=resizes-content (keyboard-inset.js,
+     main-randoread.md 05.10). 0 everywhere else. */
+  bottom: calc(16px + var(--keyboard-inset, 0px));
   transform: translateX(-50%);
   width: min(560px, calc(100vw - 32px));
   display: flex;
