@@ -10,6 +10,7 @@ import androidx.lifecycle.lifecycleScope
 import app.randoread.api.RandoreadApi
 import app.randoread.ui.App
 import app.randoread.ui.AppModel
+import app.randoread.ui.Journal
 import app.randoread.ui.Screen
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -23,8 +24,10 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge(SystemBarStyle.dark(android.graphics.Color.TRANSPARENT), SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         val store = PrefsStore(this)
         val client = (application as RandoreadApp).httpClient
-        model = AppModel(RandoreadApi(BASE_URL.toHttpUrl(), client) { store.session?.token }, store)
-        setContent { App(model) }
+        val api = RandoreadApi(BASE_URL.toHttpUrl(), client) { store.session?.token }
+        model = AppModel(api, store)
+        val journal = Journal(api, onUnauthorized = { model.logout("Your login has expired. Paste the new login link.") })
+        setContent { App(model, journal) }
         lifecycleScope.launch {
             val link = intent?.dataString
             if (link != null && link.startsWith("randoread://login")) model.login(link) else model.start()

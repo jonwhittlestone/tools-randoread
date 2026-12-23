@@ -183,3 +183,22 @@ class MemoryStore : Store {
     override var session: Session? = null
     override var lastSection: String? = null
 }
+
+class AfterApplyTest {
+    private val server = MockWebServer().apply { start() }
+    private val store = MemoryStore().apply { session = Session("tok", Instant.parse("2027-01-12T09:30:00Z")) }
+    private val model = AppModel(RandoreadApi(server.url("/randoread/"), OkHttpClient()) { "tok" }, store)
+
+    @After fun tearDown() = server.close()
+
+    @Test fun `after an apply Daily reloads with only the changed section open, scrolled to`() = runBlocking {
+        val html = "<h2>🙏Gratitudes</h2><p>g</p><h2>🗨 Log</h2><p>l</p>"
+        server.enqueue(MockResponse.Builder().body("""{"title":"d.md","html":"$html","path":"/p"}""").build())
+        model.reloadDailyRevealing("## 🗨 Log")
+        val state = model.state.value
+        assertThat(state.section).isEqualTo(Section.DAILY)
+        assertThat(state.folding.isFolded(0)).isTrue()
+        assertThat(state.folding.isFolded(2)).isFalse()
+        assertThat(state.scrollTo).isEqualTo(2)
+    }
+}
