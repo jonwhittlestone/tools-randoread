@@ -510,6 +510,19 @@ a:hover {
   margin-bottom: 12px;
 }
 
+/* main-randoread.md 05.11 (D20) — while Notes is open, the video stays at the
+   top of #note-scroll and the notes scroll beneath it. Capped at 45vh so a
+   desktop-wide video still leaves room for the notes; the shadow paints over
+   the 12px margin below it so text doesn't show through the gap. */
+.watching:has(.watching-notes-panel:not(.hidden)) video {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  max-height: 45vh;
+  background: var(--bg-secondary);
+  box-shadow: 0 12px 0 var(--bg-secondary);
+}
+
 .watching-meta {
   display: grid;
   grid-template-columns: auto 1fr;
