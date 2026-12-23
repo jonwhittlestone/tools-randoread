@@ -1,5 +1,8 @@
 package app.randoread.ui
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.lifecycle.lifecycleScope
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.runtime.movableContentOf
@@ -57,6 +60,7 @@ import app.randoread.api.WatchingState
 import kotlinx.coroutines.launch
 
 /** Watching It Later (design doc 05.09.06, S3 commit 4): draws [Watching]'s state. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun WatchingScreen(watching: Watching) {
     val ui by watching.state.collectAsState()
@@ -67,7 +71,8 @@ fun WatchingScreen(watching: Watching) {
     BackHandler(enabled = ui.showingHistory) { scope.launch { watching.load() } }
 
     Column(Modifier.fillMaxSize()) {
-        WatchingTitle(ui, onBreadcrumb = { scope.launch { watching.openHistory() } })
+        // 05.11 (D22): hidden in the compact layout, to leave the keyboard room for the editor.
+        if (!ui.compact(WindowInsets.isImeVisible)) WatchingTitle(ui, onBreadcrumb = { scope.launch { watching.openHistory() } })
         Column(
             Modifier.weight(1f).fillMaxWidth().background(c(Palette.bgSecondary)).padding(horizontal = 16.dp),
         ) {
@@ -126,6 +131,7 @@ private fun Video(ui: WatchingUi, watching: Watching) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun Staged(record: WatchRecord, ui: WatchingUi, watching: Watching, onNext: () -> Unit) {
     val scope = rememberCoroutineScope()
@@ -137,19 +143,22 @@ private fun Staged(record: WatchRecord, ui: WatchingUi, watching: Watching, onNe
     // 05.11 (D20): while Notes is open the player sits above the scrolling column,
     // so it stays on screen. movableContentOf moves it without restarting the video.
     val player = remember {
-        movableContentOf { pauseSignal: Int ->
+        movableContentOf { pauseSignal: Int, compact: Boolean ->
             VideoPlayer(
                 hls = record.hlsURL.ifEmpty { null }?.let(watching::media),
                 mp4 = watching.media(record.videoURL),
                 poster = watching.media(record.thumbnailURL),
                 pauseSignal = pauseSignal,
+                compact = compact,
             )
         }
     }
-    Column(Modifier.fillMaxSize()) {
+    val compact = ui.compact(WindowInsets.isImeVisible)
+    // imePadding: the scrolling notes end above the keyboard, so the editor can scroll into view.
+    Column(Modifier.fillMaxSize().imePadding()) {
         if (notes.expanded) {
             Spacer(Modifier.height(4.dp))
-            player(notes.pauseVideo)
+            player(notes.pauseVideo, compact)
         }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
@@ -157,7 +166,7 @@ private fun Staged(record: WatchRecord, ui: WatchingUi, watching: Watching, onNe
         ) {
             Spacer(Modifier.height(4.dp))
             ui.message?.let { Text(it, color = c(Palette.h5)) }
-            if (!notes.expanded) player(notes.pauseVideo)
+            if (!notes.expanded) player(notes.pauseVideo, compact)
             StagedDetails(record, ui, onNext, onTag = { picking = true })
             NotesPaneView(pane, watching)
             Spacer(Modifier.height(24.dp))

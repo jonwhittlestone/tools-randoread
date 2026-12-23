@@ -1,5 +1,7 @@
 package app.randoread.ui
 
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -123,14 +125,19 @@ private fun LoginScreen(state: AppState, model: AppModel) {
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun ReadingScreen(state: AppState, model: AppModel, journal: Journal, watching: Watching) {
     val scope = rememberCoroutineScope()
     // Back from the Clippings list returns to the note it was opened from.
     BackHandler(enabled = state.view == View.CLIPPINGS) { scope.launch { model.refresh() } }
     Column(Modifier.fillMaxSize()) {
-        Toolbar(state, model)
-        HorizontalDivider(color = c(Palette.border))
+        val watchingUi by watching.state.collectAsState()
+        // 05.11 (D22): the pills hide while the Watching notes editor has the keyboard.
+        if (!(state.section == Section.WATCHING && watchingUi.compact(WindowInsets.isImeVisible))) {
+            Toolbar(state, model)
+            HorizontalDivider(color = c(Palette.border))
+        }
         // Watching It Later has its own title row and view (05.09.06, S3).
         if (state.section == Section.WATCHING) {
             WatchingScreen(watching)

@@ -44,21 +44,24 @@ import coil3.compose.AsyncImage
  * is in the background.
  */
 @Composable
-fun VideoPlayer(hls: String?, mp4: String, poster: String, modifier: Modifier = Modifier, pauseSignal: Int = 0) {
+fun VideoPlayer(hls: String?, mp4: String, poster: String, modifier: Modifier = Modifier, pauseSignal: Int = 0, compact: Boolean = false) {
     var started by remember(mp4) { mutableStateOf(false) }
-    Box(modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black), contentAlignment = Alignment.Center) {
+    var playing by remember(mp4) { mutableStateOf(false) }
+    // 05.11 (D22): in the compact layout a paused video is a strip a third as tall; playing restores it.
+    val ratio = if (compact && !playing) 16f / 9f * 3 else 16f / 9f
+    Box(modifier.fillMaxWidth().aspectRatio(ratio).background(Color.Black), contentAlignment = Alignment.Center) {
         if (!started) {
             AsyncImage(poster, "Video thumbnail", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             Text("▶", Modifier.clickable { started = true }, color = Color.White, fontSize = 56.sp)
         } else {
-            Player(hls, mp4, pauseSignal)
+            Player(hls, mp4, pauseSignal, onPlaying = { playing = it })
         }
     }
 }
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun Player(hls: String?, mp4: String, pauseSignal: Int) {
+private fun Player(hls: String?, mp4: String, pauseSignal: Int, onPlaying: (Boolean) -> Unit) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val player = remember(hls, mp4) {
@@ -70,6 +73,7 @@ private fun Player(hls: String?, mp4: String, pauseSignal: Int) {
                 playWhenReady = true
             }
             addListener(object : Player.Listener {
+                override fun onIsPlayingChanged(isPlaying: Boolean) = onPlaying(isPlaying)
                 override fun onPlayerError(error: PlaybackException) {
                     if (usingHls) {
                         usingHls = false

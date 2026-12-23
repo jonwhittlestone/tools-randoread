@@ -84,7 +84,10 @@ fun NotesPaneView(pane: NotesPane, watching: Watching) {
         when {
             ui.loading -> Text("Loading…", color = c(Palette.textMuted))
             ui.error != null -> Text(ui.error!!, color = c(Palette.h5))
-            ui.editing -> Editor(ui, onType = pane::type, onFocus = pane::editorFocused)
+            ui.editing -> Editor(ui, onType = pane::type, onFocus = { focused ->
+                if (focused) pane.editorFocused()
+                watching.editorFocus(focused)
+            })
             else -> ui.active?.let { note ->
                 Body(
                     html = note.html,
@@ -136,12 +139,14 @@ private fun Picker(ui: NotesUi, onQuery: (String) -> Unit, onPick: (String) -> U
 }
 
 @Composable
-private fun Editor(ui: NotesUi, onType: (String) -> Unit, onFocus: () -> Unit) {
+private fun Editor(ui: NotesUi, onType: (String) -> Unit, onFocus: (Boolean) -> Unit) {
+    // Done removes the editor while it has focus; make sure the compact layout ends with it.
+    DisposableEffect(Unit) { onDispose { onFocus(false) } }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         OutlinedTextField(
             value = ui.draft, onValueChange = onType,
             // 05.11 (D21): voice typing hears the video, so the editor's focus pauses it.
-            modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp).onFocusChanged { if (it.isFocused) onFocus() },
+            modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp).onFocusChanged { onFocus(it.isFocused) },
             textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, color = c(Palette.textNormal)),
         )
         Text(ui.saveStatus, color = c(Palette.textMuted), fontSize = 13.sp)
