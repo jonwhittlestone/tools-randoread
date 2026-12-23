@@ -43,6 +43,21 @@ data class Folding(val folded: Set<Int> = emptySet()) {
         /** The Daily note opens with every ## collapsed (design doc 05.07). */
         fun allFolded(blocks: List<Block>, level: Int) = Folding(headings(blocks, level).toSet())
 
+        /**
+         * After an oh-two apply: every ## (and #) folded except the one the new
+         * line landed under, plus the index to scroll to. [headingMarkdown] is
+         * NanoClaw's heading, e.g. "### Vent"; a ### keeps its parent ## open.
+         * Unknown headings fall back to Daily's usual all-folded state.
+         */
+        fun revealOnly(blocks: List<Block>, headingMarkdown: String): Pair<Folding, Int?> {
+            val target = headingMarkdown.replace(Regex("^#+\\s*"), "").trim()
+            val hit = blocks.indexOfFirst { it is Heading && it.spans.joinToString("") { s -> s.text }.trim() == target }
+            if (hit < 0) return allFolded(blocks, 2) to null
+            val keep = (hit downTo 0).firstOrNull { ((blocks[it] as? Heading)?.level ?: 99) <= 2 } ?: hit
+            val topLevel = blocks.indices.filter { ((blocks[it] as? Heading)?.level ?: 99) <= 2 }
+            return Folding((topLevel - keep).toSet()) to keep
+        }
+
         private fun headings(blocks: List<Block>, level: Int) =
             blocks.indices.filter { (blocks[it] as? Heading)?.level == level }
     }

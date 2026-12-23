@@ -19,12 +19,14 @@ class JournalTest {
     private val slept = mutableListOf<Long>()
     private var statusDuringSleep = mutableListOf<String>()
     private var unauthorized = false
+    // The app retries dropped connections itself, so OkHttp must not retry them silently first.
+    private val client = OkHttpClient.Builder().retryOnConnectionFailure(false).build()
     private val now = OffsetDateTime.parse("2026-12-23T08:30:05+01:00")
     private lateinit var journal: Journal
 
     init {
         journal = Journal(
-            api = RandoreadApi(server.url("/randoread/"), OkHttpClient()) { "tok" },
+            api = RandoreadApi(server.url("/randoread/"), client) { "tok" },
             clock = { now },
             sleep = { ms -> slept += ms; statusDuringSleep += journal.state.value.status },
             onUnauthorized = { unauthorized = true },
@@ -34,7 +36,7 @@ class JournalTest {
     @After fun tearDown() = server.close()
 
     private fun respond(code: Int, body: String) = server.enqueue(MockResponse.Builder().code(code).body(body).build())
-    private fun dropConnection() = server.enqueue(MockResponse.Builder().onRequestStart(SocketEffect.CloseSocket()).build())
+    private fun dropConnection() = server.enqueue(MockResponse.Builder().onResponseStart(SocketEffect.CloseSocket()).build())
     private val state get() = journal.state.value
 
     private suspend fun ready(text: String = "grateful for tea") {
@@ -82,7 +84,7 @@ class JournalTest {
         ready()
         // Press Enter again while the first draft is waiting to retry.
         journal = Journal(
-            api = RandoreadApi(server.url("/randoread/"), OkHttpClient()) { "tok" },
+            api = RandoreadApi(server.url("/randoread/"), client) { "tok" },
             clock = { now },
             sleep = { journal.send() },
         )
@@ -156,7 +158,7 @@ class JournalTest {
         val heading = journal.confirm()
         assertThat(heading).isEqualTo("## 🙏Gratitudes")
         assertThat(state.pending).isNull()
-        server.takeRequest(); server.takeRequest()
+        server.takeRequest() // the draft (ready() already took the status check)
         val body = server.takeRequest().body!!.utf8()
         assertThat(body).contains("name=\"nowIso\"\r\n\r\n2026-12-23T08:30:05+01:00\r\n")
         assertThat(body).contains("filename=\"tree.jpg\"")

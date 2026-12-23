@@ -46,6 +46,8 @@ data class AppState(
     val clippings: List<Clipping> = emptyList(),
     /** Send to RM2 labels in progress, by clipping path; absent = idle. */
     val rm2: Map<String, String> = emptyMap(),
+    /** A block to bring into view once (after an oh-two apply); the UI clears it. */
+    val scrollTo: Int? = null,
 ) {
     /** Clipped titles read "Clippings / {article}", and "Clippings" opens the list (as on the web). */
     val clippingsBreadcrumb get() = note?.title?.startsWith(CLIPPINGS_PREFIX) == true
@@ -117,7 +119,7 @@ class AppModel(
     suspend fun select(section: Section) {
         store.lastSection = section.key
         _state.update {
-            it.copy(screen = Screen.READING, section = section, view = View.NOTE, loading = true, note = null, blocks = emptyList(), error = null, emailStatus = null)
+            it.copy(screen = Screen.READING, section = section, view = View.NOTE, scrollTo = null, loading = true, note = null, blocks = emptyList(), error = null, emailStatus = null)
         }
         val result = guard { api.note(section) } ?: return
         // A slow reply for a section the user has already left is dropped.
@@ -133,6 +135,17 @@ class AppModel(
     }
 
     suspend fun refresh() = select(_state.value.section)
+
+    /** After an oh-two apply: reload Daily with only the changed section open, scrolled to it. */
+    suspend fun reloadDailyRevealing(headingMarkdown: String) {
+        select(Section.DAILY)
+        val s = _state.value
+        if (s.section != Section.DAILY || s.note == null) return
+        val (folding, index) = Folding.revealOnly(s.blocks, headingMarkdown)
+        _state.update { it.copy(folding = folding, scrollTo = index) }
+    }
+
+    fun scrolled() = _state.update { it.copy(scrollTo = null) }
 
     suspend fun openClippings() {
         _state.update { it.copy(view = View.CLIPPINGS, loading = true, clippings = emptyList(), error = null) }
