@@ -180,4 +180,30 @@ class JournalTest {
         journal.send()
         assertThat(unauthorized).isTrue()
     }
+
+    // --- A photo shared to randoread (05.12, D23) ---------------------------
+
+    private val photo = Upload("cat.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+
+    @Test fun `a shared photo is attached, the typed text kept, and the caption asked for`() {
+        journal.edit("half a thought")
+        journal.attachShared(ImagePick.Picked.Image(photo))
+        assertThat(state.image).isEqualTo(photo)
+        assertThat(state.text).isEqualTo("half a thought")
+        assertThat(state.placeholder).isEqualTo(Journal.CAPTION_PLACEHOLDER)
+        assertThat(state.focusCaption).isEqualTo(1)
+    }
+
+    @Test fun `each share asks for the caption again`() {
+        journal.attachShared(ImagePick.Picked.Image(photo))
+        journal.attachShared(ImagePick.Picked.Image(photo))
+        assertThat(state.focusCaption).isEqualTo(2)
+    }
+
+    @Test fun `a refused share says why and asks for nothing`() {
+        journal.attachShared(ImagePick.Picked.Refused(ImagePick.TOO_LARGE))
+        assertThat(state.image).isNull()
+        assertThat(state.status).isEqualTo(ImagePick.TOO_LARGE)
+        assertThat(state.focusCaption).isEqualTo(0)
+    }
 }
