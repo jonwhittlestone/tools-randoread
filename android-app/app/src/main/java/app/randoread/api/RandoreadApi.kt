@@ -6,6 +6,7 @@ import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerialName
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
@@ -129,7 +130,8 @@ class RandoreadApi(
     private val client: OkHttpClient,
     private val token: () -> String?,
 ) {
-    private val json = Json { ignoreUnknownKeys = true }
+    // coerceInputValues: Go encodes an empty slice as null, so null takes a field's default (e.g. references = []).
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
     @Serializable private class AuthReply(val valid: Boolean = false, val expiresAt: String? = null)
     @Serializable private class DropboxStatus(val connected: Boolean = false)
@@ -256,7 +258,12 @@ class RandoreadApi(
     private suspend fun <T> call(request: Request, authed: Boolean = true, handle: (Response) -> T): T =
         withContext(Dispatchers.IO) {
             val withToken = if (authed) request.newBuilder().header(TOKEN_HEADER, token().orEmpty()).build() else request
-            client.newCall(withToken).execute().use(handle)
+            try {
+                client.newCall(withToken).execute().use(handle)
+            } catch (e: SerializationException) {
+                // Every caller handles IOException; an uncaught decode error would crash the app.
+                throw IOException("Unexpected reply from randoread", e)
+            }
         }
 
     /** The body of a 2xx response; otherwise the matching exception. */
