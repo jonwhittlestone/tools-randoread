@@ -1,0 +1,9 @@
+# Per-machine settings (PHONE, TOKEN): never committed.
+local.mk
+local.properties
+# Build output is redirected to ~/.cache (design doc D5); these catch anything that slips through.
+build/
+.gradle/
+.kotlin/
+.idea/
+*.iml
