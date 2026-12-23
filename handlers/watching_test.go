@@ -93,9 +93,18 @@ func TestWatchingServeHTTP_RendersStagedRecord(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected 200, got %d", rec.Code)
 	}
+	// Only the string fields; `record` is an object (05.09.06, D14).
 	var body map[string]string
-	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+	var raw map[string]json.RawMessage
+	if err := json.NewDecoder(rec.Body).Decode(&raw); err != nil {
 		t.Fatal(err)
+	}
+	body = map[string]string{}
+	for k, v := range raw {
+		var s string
+		if json.Unmarshal(v, &s) == nil {
+			body[k] = s
+		}
 	}
 	if !strings.Contains(body["html"], "Some Title") {
 		t.Errorf("html missing title: %s", body["html"])
@@ -766,5 +775,91 @@ func TestHandleStage_UpstreamErrorReturns502(t *testing.T) {
 
 	if rec.Code != http.StatusBadGateway {
 		t.Fatalf("expected 502, got %d", rec.Code)
+	}
+}
+
+// main-randoread.md 05.09.06, S3, D14: the Android app reads the staged video
+// from JSON — `state` plus a `record` whose media URLs already carry the
+// token — instead of digging it out of the HTML.
+func TestWatchingServeHTTP_StagedRecordAsJSON(t *testing.T) {
+	f := &fakeWatchitlaterClient{current: &watchitlater.Record{
+		Staged: true, VideoID: "vid1", Title: "Some Title", YoutubeURL: "https://www.youtube.com/watch?v=vid1",
+		DownloadedAt: "2026-01-01T00:00:00Z", UploadedAt: "2026-01-01T00:05:00Z", PlaylistRank: 3,
+		Emoji: "🔥", DailyLimitReached: true,
+		VideoURL: "api/watching/video", ThumbnailURL: "api/watching/thumbnail", HLSURL: "api/watching/hls/index.m3u8",
+	}}
+	h := NewWatchingHandler(f)
+	h.AuthToken = "secret-token"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/watching", nil))
+
+	var body struct {
+		State  string `json:"state"`
+		HTML   string `json:"html"`
+		Record struct {
+			VideoID           string `json:"videoID"`
+			Title             string `json:"title"`
+			YoutubeURL        string `json:"youtubeURL"`
+			PlaylistRank      int    `json:"playlistRank"`
+			Emoji             string `json:"emoji"`
+			DailyLimitReached bool   `json:"dailyLimitReached"`
+			VideoURL          string `json:"videoURL"`
+			ThumbnailURL      string `json:"thumbnailURL"`
+			HLSURL            string `json:"hlsURL"`
+		} `json:"record"`
+	}
+	if err := json.NewDecoder(rec.Body).Decode(&body); err != nil {
+		t.Fatal(err)
+	}
+	if body.State != "staged" {
+		t.Errorf("state = %q, want staged", body.State)
+	}
+	if body.HTML == "" {
+		t.Error("html must still be sent for the web app")
+	}
+	r := body.Record
+	if r.VideoID != "vid1" || r.Title != "Some Title" || r.PlaylistRank != 3 || r.Emoji != "🔥" || !r.DailyLimitReached {
+		t.Errorf("record = %+v", r)
+	}
+	if r.VideoURL != "api/watching/video?token=secret-token" ||
+		r.ThumbnailURL != "api/watching/thumbnail?token=secret-token" ||
+		r.HLSURL != "api/watching/hls/index.m3u8?token=secret-token" {
+		t.Errorf("media URLs must carry the token: %+v", r)
+	}
+}
+
+func TestWatchingServeHTTP_HLSURLEmptyWithoutStream(t *testing.T) {
+	f := &fakeWatchitlaterClient{current: &watchitlater.Record{Staged: true, VideoID: "v", VideoURL: "api/watching/video"}}
+	h := NewWatchingHandler(f)
+	h.AuthToken = "t"
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/watching", nil))
+	var body struct {
+		Record struct {
+			HLSURL string `json:"hlsURL"`
+		} `json:"record"`
+	}
+	json.NewDecoder(rec.Body).Decode(&body) //nolint:errcheck
+	if body.Record.HLSURL != "" {
+		t.Errorf("no HLS stream should mean an empty hlsURL, got %q", body.Record.HLSURL)
+	}
+}
+
+func TestWatchingServeHTTP_StateWhenNothingStaged(t *testing.T) {
+	for want, status := range map[string]*watchitlater.NextStatus{
+		"fetching": {Running: true},
+		"caughtUp": {NoneLeft: true},
+	} {
+		f := &fakeWatchitlaterClient{current: &watchitlater.Record{}, status: status}
+		rec := httptest.NewRecorder()
+		NewWatchingHandler(f).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/watching", nil))
+		var body struct {
+			State  string          `json:"state"`
+			Record json.RawMessage `json:"record"`
+		}
+		json.NewDecoder(rec.Body).Decode(&body) //nolint:errcheck
+		if body.State != want || string(body.Record) != "null" {
+			t.Errorf("state = %q record = %s, want %q and null", body.State, body.Record, want)
+		}
 	}
 }

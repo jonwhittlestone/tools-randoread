@@ -1,0 +1,8 @@
+{
+  "title": "Watching it Later 👀",
+  "html": "<div class=\"watching\"><p>You’re all caught up 🎉</p></div>",
+  "path": "watching",
+  "titleRight": "",
+  "state": "caughtUp",
+  "record": null
+}

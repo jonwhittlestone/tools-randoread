@@ -17,6 +17,7 @@ import (
 	"github.com/jonwhittlestone/tools-randoread/internal/dropbox"
 	"github.com/jonwhittlestone/tools-randoread/internal/journaldraft"
 	"github.com/jonwhittlestone/tools-randoread/internal/remarkable"
+	"github.com/jonwhittlestone/tools-randoread/internal/watchitlater"
 )
 
 // The JSON fixtures in test/fixtures/api are shared with the Android app's
@@ -171,4 +172,60 @@ func sortedKeys(m map[string]any) []string {
 	}
 	sort.Strings(keys)
 	return keys
+}
+
+// Watching It Later (main-randoread.md 05.09.06, S3, D14): the Android app
+// reads `state` and `record`; the web keeps reading `html`.
+func TestFixtureContract_Watching(t *testing.T) {
+	staged := &watchitlater.Record{
+		Staged: true, VideoID: "v", Title: "t", VideoURL: "api/watching/video",
+		ThumbnailURL: "api/watching/thumbnail", HLSURL: "api/watching/hls/index.m3u8",
+	}
+	cases := map[string]*fakeWatchitlaterClient{
+		"watching-staged.json":    {current: staged},
+		"watching-fetching.json":  {current: &watchitlater.Record{}, status: &watchitlater.NextStatus{Running: true}},
+		"watching-caught-up.json": {current: &watchitlater.Record{}, status: &watchitlater.NextStatus{NoneLeft: true}},
+	}
+	for fixture, client := range cases {
+		rec := httptest.NewRecorder()
+		NewWatchingHandler(client).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/watching", nil))
+		assertSameKeys(t, fixture, rec)
+	}
+
+	// The record's own keys too, so a renamed field breaks both sides.
+	rec := httptest.NewRecorder()
+	NewWatchingHandler(cases["watching-staged.json"]).ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/watching", nil))
+	var got, want struct {
+		Record json.RawMessage `json:"record"`
+	}
+	json.Unmarshal(rec.Body.Bytes(), &got) //nolint:errcheck
+	raw, _ := os.ReadFile(filepath.Join("..", "test", "fixtures", "api", "watching-staged.json"))
+	json.Unmarshal(raw, &want) //nolint:errcheck
+	if g, w := jsonKeys(t, got.Record), jsonKeys(t, want.Record); !reflect.DeepEqual(g, w) {
+		t.Errorf("record: handler sends keys %v, fixture has %v", g, w)
+	}
+}
+
+func TestFixtureContract_WatchingNextStatus(t *testing.T) {
+	rec := httptest.NewRecorder()
+	NewWatchingHandler(&fakeWatchitlaterClient{status: &watchitlater.NextStatus{Running: true}}).
+		HandleNextStatus(rec, httptest.NewRequest(http.MethodGet, "/api/watching/next/status", nil))
+	assertSameKeys(t, "watching-next-status.json", rec)
+}
+
+func TestFixtureContract_WatchingHistory(t *testing.T) {
+	rec := httptest.NewRecorder()
+	NewWatchingHandler(&fakeWatchitlaterClient{history: []watchitlater.HistoryRecord{{VideoID: "v"}}}).
+		HandleHistory(rec, httptest.NewRequest(http.MethodGet, "/api/watching/history", nil))
+	assertSameKeys(t, "watching-history.json", rec)
+
+	var got, want struct {
+		Videos []json.RawMessage `json:"videos"`
+	}
+	json.Unmarshal(rec.Body.Bytes(), &got) //nolint:errcheck
+	raw, _ := os.ReadFile(filepath.Join("..", "test", "fixtures", "api", "watching-history.json"))
+	json.Unmarshal(raw, &want) //nolint:errcheck
+	if g, w := jsonKeys(t, got.Videos[0]), jsonKeys(t, want.Videos[0]); !reflect.DeepEqual(g, w) {
+		t.Errorf("history video: handler sends keys %v, fixture has %v", g, w)
+	}
 }
