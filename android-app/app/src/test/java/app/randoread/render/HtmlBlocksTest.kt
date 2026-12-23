@@ -66,7 +66,8 @@ class HtmlBlocksTest {
     }
 
     @Test fun `quotes, code and rules`() {
-        assertThat(text(all<Quote>().single().spans)).isEqualTo("A quoted line\nthat continues.")
+        // A soft line break shows as a space, as in the browser.
+        assertThat(text(all<Quote>().single().spans)).isEqualTo("A quoted line that continues.")
         val code = all<Code>().single()
         assertThat(code.text).isEqualTo("fmt.Println(\"code block\")")
         assertThat(code.language).isEqualTo("go")
