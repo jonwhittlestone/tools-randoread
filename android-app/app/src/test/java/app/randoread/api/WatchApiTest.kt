@@ -167,4 +167,15 @@ class NotesApiTest {
         assertThat(server.takeRequest().url.queryParameter("path")).isEqualTo("/jw-mind/synthetic/related-note.md")
         assertThat(server.takeRequest().body?.utf8()).isEqualTo("""{"path":"/jw-mind/synthetic/related-note.md","content":"edited"}""")
     }
+
+    @Test fun `an unsaved draft's references may be null`() = runBlocking {
+        // Go encodes a nil slice as null: what /api/watching/note sends before the first save (found on the emulator).
+        server.enqueue(MockResponse.Builder().body("""{"html":"<p>d</p>","raw":"d","path":"/p.md","exists":false,"references":null}""").build())
+        assertThat(api.watchingNote().references).isEmpty()
+    }
+
+    @Test fun `a reply the app can't read is an IOException, which every caller handles, not a crash`() {
+        server.enqueue(MockResponse.Builder().body("""{"html": 5""").build())
+        assertThrows(java.io.IOException::class.java) { runBlocking { api.watchingNote() } }
+    }
 }
