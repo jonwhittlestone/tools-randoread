@@ -43,7 +43,16 @@ data class WatchingUi(
     val progress: String? = null,
     val showingHistory: Boolean = false,
     val history: List<HistoryRow> = emptyList(),
+    /** The notes editor has focus (05.11, D22). */
+    val editorFocused: Boolean = false,
 ) {
+    /**
+     * The compact layout (05.11, D22): pills and title hidden, a paused video
+     * shrunk, so the keyboard leaves room for the editor. Back can drop the
+     * keyboard while the editor keeps focus, so it takes both.
+     */
+    fun compact(imeVisible: Boolean) = editorFocused && imeVisible
+
     /** True while a job is being followed (an "Error: …" label ends it). */
     val polling get() = progress != null && !progress.startsWith("Error: ")
 }
@@ -62,6 +71,8 @@ class Watching(
     private val _state = MutableStateFlow(WatchingUi())
     val state: StateFlow<WatchingUi> = _state
 
+    fun editorFocus(focused: Boolean) = _state.update { it.copy(editorFocused = focused) }
+
     /** The notes pane for the staged video; [scope] should outlive the screen so a pending save still lands. */
     fun notesPane(scope: kotlinx.coroutines.CoroutineScope) = NotesPane(api, scope, onUnauthorized = onUnauthorized)
 
@@ -70,7 +81,7 @@ class Watching(
 
     /** Shows the staged video; while nothing is staged yet, follows the fetch until it is. */
     suspend fun load(skipStaleCheck: Boolean = false) {
-        _state.update { it.copy(loading = true, error = null, message = null, showingHistory = false) }
+        _state.update { it.copy(loading = true, error = null, message = null, showingHistory = false, editorFocused = false) }
         val view = try {
             api.watching(skipStaleCheck)
         } catch (e: Unauthorized) {
