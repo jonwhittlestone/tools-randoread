@@ -77,10 +77,9 @@ class SendApiTest {
         val request = server.takeRequest()
         assertThat(request.headers["Content-Type"]).startsWith("multipart/form-data")
         val body = request.body!!.utf8()
-        assertThat(body).contains("name=\"heading\"\r\nContent-Length: ")
-        assertThat(body).contains("## 🙏Gratitudes")
-        assertThat(body).contains("name=\"insertionMarkdown\"")
-        assertThat(body).contains("name=\"nowIso\"")
+        assertThat(body).contains("name=\"heading\"\r\n\r\n## 🙏Gratitudes\r\n")
+        assertThat(body).contains("name=\"insertionMarkdown\"\r\n\r\n1. x\r\n")
+        assertThat(body).contains("name=\"nowIso\"\r\n\r\n2026-12-23T08:30:00Z\r\n")
         assertThat(body).doesNotContain("name=\"image\"")
     }
 

@@ -9,6 +9,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
@@ -19,8 +20,26 @@ import okhttp3.Response
 @Serializable
 data class Note(val title: String, val html: String, val path: String)
 
+/** One row of the clippings list (`GET /api/clippings`). */
+@Serializable
+data class Clipping(val path: String, val title: String, val clippedAt: String)
+
+/** oh-two's proposed entry: where it goes, what goes there, and its reply to show. */
+@Serializable
+data class Draft(val heading: String, val insertionMarkdown: String, val reply: String)
+
+/** Today's note after an apply. */
+@Serializable
+data class Applied(val html: String, val raw: String, val path: String)
+
+/** A photo to attach at apply time. */
+class Upload(val name: String, val mime: String, val bytes: ByteArray)
+
 /** The server answered with an error status; [message] is its `{"error": …}` text when there is one. */
 open class ApiException(val status: Int, message: String) : IOException(message)
+
+/** oh-two is already drafting as many entries as it allows (HTTP 429, design doc 05.08.04). */
+class Busy(message: String) : ApiException(429, message)
 
 /** The token is missing, wrong or expired: the app goes back to the login screen. */
 class Unauthorized : ApiException(401, "not logged in")
@@ -41,6 +60,9 @@ class RandoreadApi(
     @Serializable private class DropboxStatus(val connected: Boolean = false)
     @Serializable private class ErrorReply(val error: String? = null)
     @Serializable private class EmailRequest(val path: String, val title: String)
+    @Serializable private class ClippingsReply(val clippings: List<Clipping> = emptyList())
+    @Serializable private class JournalStatus(val available: Boolean = false)
+    @Serializable private class DraftRequest(val userText: String, val nowIso: String)
 
     /** Checks [candidate] with the server (`GET /api/auth`): a session, or null if it's not valid. */
     suspend fun validate(candidate: String): Session? {
@@ -66,6 +88,30 @@ class RandoreadApi(
     suspend fun email(path: String, title: String) =
         post("api/email", json.encodeToString(EmailRequest.serializer(), EmailRequest(path, title)).toRequestBody(JSON))
 
+    suspend fun clippings(): List<Clipping> = get("api/clippings") { json.decodeFromString<ClippingsReply>(it).clippings }
+
+    suspend fun sendToRemarkable(path: String, title: String) =
+        post("api/clippings/send-to-remarkable", json.encodeToString(EmailRequest.serializer(), EmailRequest(path, title)).toRequestBody(JSON))
+
+    suspend fun journalAvailable(): Boolean = get("api/journal/status") { json.decodeFromString<JournalStatus>(it).available }
+
+    /** [nowIso] is the phone's local time with its UTC offset: the server picks today's note from it. */
+    suspend fun journalDraft(userText: String, nowIso: String): Draft {
+        val body = json.encodeToString(DraftRequest.serializer(), DraftRequest(userText, nowIso)).toRequestBody(JSON)
+        return call(Request.Builder().url(url("api/journal/draft")).post(body).build()) { json.decodeFromString(ok(it)) }
+    }
+
+    /** Writes the draft into today's note; the photo, if any, is uploaded only now. */
+    suspend fun journalApply(heading: String, insertionMarkdown: String, nowIso: String, image: Upload?): Applied {
+        val form = MultipartBody.Builder().setType(MultipartBody.FORM)
+            .addFormDataPart("heading", heading)
+            .addFormDataPart("insertionMarkdown", insertionMarkdown)
+            .addFormDataPart("nowIso", nowIso)
+            .apply { image?.let { addFormDataPart("image", it.name, it.bytes.toRequestBody(it.mime.toMediaType())) } }
+            .build()
+        return call(Request.Builder().url(url("api/journal/apply")).post(form).build()) { json.decodeFromString(ok(it)) }
+    }
+
     fun url(relative: String): HttpUrl = baseUrl.resolve(relative) ?: error("bad path $relative")
 
     private suspend fun <T> get(path: String, decode: (String) -> T): T =
@@ -86,8 +132,9 @@ class RandoreadApi(
         val body = response.body.string()
         if (response.isSuccessful) return body
         if (response.code == 401) throw Unauthorized()
-        val message = runCatching { json.decodeFromString<ErrorReply>(body).error }.getOrNull()
-        throw ApiException(response.code, message ?: "HTTP ${response.code}")
+        val message = runCatching { json.decodeFromString<ErrorReply>(body).error }.getOrNull() ?: "HTTP ${response.code}"
+        if (response.code == 429) throw Busy(message)
+        throw ApiException(response.code, message)
     }
 
     companion object {
