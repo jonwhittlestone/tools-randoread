@@ -29,7 +29,10 @@ android {
     // The API contract fixtures are shared with the Go tests (design doc D6):
     // JVM tests read them straight from the repo's test/fixtures/api/.
     testOptions {
-        unitTests.all { it.systemProperty("fixtures.dir", rootProject.file("../test/fixtures/api").absolutePath) }
+        unitTests.all {
+            it.systemProperty("fixtures.dir", rootProject.file("../test/fixtures/api").absolutePath)
+            it.systemProperty("static.dir", rootProject.file("../static").absolutePath)
+        }
     }
 }
 
