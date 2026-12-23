@@ -110,10 +110,14 @@ func (h *WatchingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	skipStaleCheck := r.URL.Query().Get("skipStaleCheck") == "1"
 
 	var body, titleRight string
+	state := "fetching"
+	var staged *watchingRecord
 	switch {
 	case record.Staged && (skipStaleCheck || !h.videoIsStaleAndTagged(record)):
 		body = recordHTML(record, h.AuthToken)
 		titleRight = nextFreshVideoLabel(record)
+		state = "staged"
+		staged = newWatchingRecord(record, h.AuthToken)
 	default:
 		// Either nothing is staged (first-ever use, or mid-fetch — see the
 		// comment above), or what's staged is a stale, already-tagged
@@ -129,6 +133,7 @@ func (h *WatchingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case status.NoneLeft:
 			body = caughtUpHTML()
+			state = "caughtUp"
 		case status.Running:
 			body = fetchingHTML()
 		default:
@@ -154,12 +159,49 @@ func (h *WatchingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 
 	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{ //nolint:errcheck
+	json.NewEncoder(w).Encode(map[string]any{ //nolint:errcheck
 		"title":      "Watching it Later 👀",
 		"html":       body,
 		"path":       "watching",
 		"titleRight": titleRight,
+		// For the Android app (main-randoread.md 05.09.06, D14), which reads
+		// the video from JSON rather than the HTML the web app renders.
+		"state":  state,
+		"record": staged,
 	})
+}
+
+// watchingRecord is the staged video as the Android app reads it: the
+// metadata recordHTML shows, with the same token'd media URLs (the player
+// can't send X-Auth-Token for segments either). hlsURL is "" without a
+// stream, meaning "play videoURL".
+type watchingRecord struct {
+	VideoID           string `json:"videoID"`
+	Title             string `json:"title"`
+	YoutubeURL        string `json:"youtubeURL"`
+	DownloadedAt      string `json:"downloadedAt"`
+	UploadedAt        string `json:"uploadedAt"`
+	PlaylistRank      int    `json:"playlistRank"`
+	Emoji             string `json:"emoji"`
+	DailyLimitReached bool   `json:"dailyLimitReached"`
+	VideoURL          string `json:"videoURL"`
+	ThumbnailURL      string `json:"thumbnailURL"`
+	HLSURL            string `json:"hlsURL"`
+}
+
+func newWatchingRecord(r *watchitlater.Record, authToken string) *watchingRecord {
+	hls := ""
+	if r.HLSURL != "" {
+		hls = withToken(r.HLSURL, authToken)
+	}
+	return &watchingRecord{
+		VideoID: r.VideoID, Title: r.Title, YoutubeURL: r.YoutubeURL,
+		DownloadedAt: r.DownloadedAt, UploadedAt: r.UploadedAt, PlaylistRank: r.PlaylistRank,
+		Emoji: r.Emoji, DailyLimitReached: r.DailyLimitReached,
+		VideoURL:     withToken(r.VideoURL, authToken),
+		ThumbnailURL: withToken(r.ThumbnailURL, authToken),
+		HLSURL:       hls,
+	}
 }
 
 // nextFreshVideoLabel returns the right-justified "next fresh video"
