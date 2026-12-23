@@ -116,7 +116,9 @@ class NotesPane(
     /** Each change restarts the 1.5 s wait; only the last text is saved. */
     fun type(text: String) {
         pending = text
-        _state.update { it.copy(draft = text, saveStatus = "") }
+        // Each change asks the video to pause too: after play the editor can keep focus,
+        // so editorFocused() alone wouldn't pause it again (Jon's smoke test, 05.11).
+        _state.update { it.copy(draft = text, saveStatus = "", pauseVideo = it.pauseVideo + 1) }
         saveJob?.cancel()
         saveJob = scope.launch {
             sleep(SAVE_DEBOUNCE_MS)

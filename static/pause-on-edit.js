@@ -28,6 +28,16 @@
     body.classList.add("notes-editing");
     body.classList.add("video-shrunk");
   });
+  // After play the editor can keep focus, so focusin won't fire again:
+  // typing or dictating into it while the video plays pauses and shrinks it again.
+  body.addEventListener("input", function (event) {
+    if (!isEditor(event.target)) return;
+    var watching = event.target.closest(".watching");
+    var video = watching && watching.querySelector("video");
+    if (!video || video.paused) return;
+    video.pause();
+    body.classList.add("video-shrunk");
+  });
   body.addEventListener("focusout", function (event) {
     if (!isEditor(event.target)) return;
     body.classList.remove("notes-editing");
