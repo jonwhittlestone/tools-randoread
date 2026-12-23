@@ -61,3 +61,33 @@ class FoldingTest {
         assertThat(Folding().toggleAll(flat, 2)).isEqualTo(Folding())
     }
 }
+
+/** After an oh-two apply, only the section that changed is open (static/journal.js revealSectionAfterReload). */
+class RevealTest {
+    private fun h(level: Int, name: String) = Heading(level, listOf(Span(name)))
+    private fun p(name: String) = Paragraph(listOf(Span(name)))
+
+    //  0 ## 🙏Gratitudes  1 g  2 ## 🗨 Log  3 ### Vent  4 v  5 ## 📌 etc.  6 e
+    private val note = listOf(h(2, "🙏Gratitudes"), p("g"), h(2, "🗨 Log"), h(3, "Vent"), p("v"), h(2, "📌 etc."), p("e"))
+
+    @Test fun `the target ## stays open, every other ## folds`() {
+        val (folding, scrollTo) = Folding.revealOnly(note, "## 🙏Gratitudes")
+        assertThat(folding.isFolded(0)).isFalse()
+        assertThat(folding.isFolded(2)).isTrue()
+        assertThat(folding.isFolded(5)).isTrue()
+        assertThat(scrollTo).isEqualTo(0)
+    }
+
+    @Test fun `a ### target keeps its parent ## open`() {
+        val (folding, scrollTo) = Folding.revealOnly(note, "### Vent")
+        assertThat(folding.isFolded(2)).isFalse()
+        assertThat(folding.isFolded(0)).isTrue()
+        assertThat(scrollTo).isEqualTo(2)
+    }
+
+    @Test fun `an unknown heading leaves Daily's usual all-folded state`() {
+        val (folding, scrollTo) = Folding.revealOnly(note, "## Nope")
+        assertThat(folding).isEqualTo(Folding.allFolded(note, 2))
+        assertThat(scrollTo).isNull()
+    }
+}
