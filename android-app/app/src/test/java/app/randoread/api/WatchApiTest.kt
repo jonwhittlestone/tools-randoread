@@ -107,3 +107,64 @@ class WatchApiTest {
         assertThat(request.url.encodedPath).isEqualTo("/randoread/api/watching/stage/synth%2FVid%2002")
     }
 }
+
+/** The Watching notes pane's endpoints (design doc 05.09.06, S3 commit 5). */
+class NotesApiTest {
+    private val server = MockWebServer()
+    private lateinit var api: RandoreadApi
+
+    @Before fun setUp() {
+        server.start()
+        api = RandoreadApi(server.url("/randoread/"), OkHttpClient()) { "tok" }
+    }
+
+    @After fun tearDown() = server.close()
+
+    private fun respond(fixture: String) = server.enqueue(MockResponse.Builder().body(Fixtures.read(fixture)).build())
+
+    @Test fun `the video's note comes with its references`() = runBlocking {
+        respond("watching-note.json")
+        val note = api.watchingNote()
+        assertThat(note.exists).isTrue()
+        assertThat(note.raw).startsWith("Synthetic notes.")
+        assertThat(note.references).containsExactly(NoteRef("synthetic / related note", "/jw-mind/synthetic/related-note.md"))
+        assertThat(server.takeRequest().url.encodedPath).isEqualTo("/randoread/api/watching/note")
+    }
+
+    @Test fun `saving posts the content`() = runBlocking {
+        respond("watching-note.json")
+        api.saveWatchingNote("hello")
+        val r = server.takeRequest()
+        assertThat(r.method).isEqualTo("POST")
+        assertThat(r.url.encodedPath).isEqualTo("/randoread/api/watching/note")
+        assertThat(r.body?.utf8()).isEqualTo("""{"content":"hello"}""")
+    }
+
+    @Test fun `a tick posts the box's number and state`() = runBlocking {
+        respond("watching-note.json")
+        api.setNoteCheckbox(1, checked = false)
+        val r = server.takeRequest()
+        assertThat(r.url.encodedPath).isEqualTo("/randoread/api/watching/note/checkbox")
+        assertThat(r.body?.utf8()).isEqualTo("""{"index":1,"checked":false}""")
+    }
+
+    @Test fun `search, link, preview and save a related note`() = runBlocking {
+        respond("watching-note-search.json")
+        respond("watching-note.json")
+        respond("watching-note-related.json")
+        respond("watching-note-related.json")
+        assertThat(api.searchNotes("rel a").map { it.title }).containsExactly("synthetic / related note", "synthetic / another note").inOrder()
+        api.addRelated("/jw-mind/synthetic/related-note.md")
+        val preview = api.relatedPreview("/jw-mind/synthetic/related-note.md")
+        assertThat(preview.title).isEqualTo("synthetic / related note")
+        assertThat(preview.raw).startsWith("# Related note")
+        api.saveRelated("/jw-mind/synthetic/related-note.md", "edited")
+
+        val search = server.takeRequest()
+        assertThat(search.url.encodedPath).isEqualTo("/randoread/api/watching/note/search")
+        assertThat(search.url.queryParameter("q")).isEqualTo("rel a")
+        assertThat(server.takeRequest().body?.utf8()).isEqualTo("""{"path":"/jw-mind/synthetic/related-note.md"}""")
+        assertThat(server.takeRequest().url.queryParameter("path")).isEqualTo("/jw-mind/synthetic/related-note.md")
+        assertThat(server.takeRequest().body?.utf8()).isEqualTo("""{"path":"/jw-mind/synthetic/related-note.md","content":"edited"}""")
+    }
+}

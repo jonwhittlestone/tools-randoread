@@ -1,0 +1,9 @@
+{
+  "html": "<p>Synthetic notes.</p><table><thead><tr><th>Part</th><th>✓</th></tr></thead><tbody><tr><td>One</td><td><input type=\"checkbox\" class=\"md-table-checkbox\" data-checkbox-index=\"0\" disabled></td></tr><tr><td>Two</td><td><input type=\"checkbox\" class=\"md-table-checkbox\" data-checkbox-index=\"1\" disabled checked></td></tr></tbody></table>",
+  "raw": "Synthetic notes.\n\n| Part | ✓ |\n| --- | --- |\n| One | [ ] |\n| Two | [x] |\n\n## vault references\n- [synthetic / related note](/jw-mind/synthetic/related-note.md)\n",
+  "path": "/jw-mind/notes/video-notes/2026-12-23 A synthetic video.md",
+  "exists": true,
+  "references": [
+    {"title": "synthetic / related note", "path": "/jw-mind/synthetic/related-note.md"}
+  ]
+}

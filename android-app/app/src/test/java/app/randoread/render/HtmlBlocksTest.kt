@@ -108,4 +108,12 @@ class HtmlBlocksTest {
         val parsed = HtmlBlocks.parse("<details><summary>s</summary>x</details>", base)
         assertThat(parsed.single()).isInstanceOf(Unknown::class.java)
     }
+
+    @Test fun `table-cell checkboxes keep the number the server ticks them by`() {
+        val note = HtmlBlocks.parse(Fixtures.read("watching-note.json").let {
+            kotlinx.serialization.json.Json.parseToJsonElement(it).let { e -> (e as kotlinx.serialization.json.JsonObject)["html"]!!.toString().let { q -> kotlinx.serialization.json.Json.decodeFromString<String>(q) } }
+        }, base)
+        val cells = note.filterIsInstance<Block.Table>().single().rows.map { it[1] }
+        assertThat(cells.map { it.checked to it.checkboxIndex }).containsExactly(false to 0, true to 1).inOrder()
+    }
 }

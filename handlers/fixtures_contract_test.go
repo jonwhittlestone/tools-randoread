@@ -229,3 +229,23 @@ func TestFixtureContract_WatchingHistory(t *testing.T) {
 		t.Errorf("history video: handler sends keys %v, fixture has %v", g, w)
 	}
 }
+
+// The Watching notes pane (05.09.06, S3 commit 5).
+func TestFixtureContract_WatchingNotes(t *testing.T) {
+	related := testVaultRoot + "/synthetic/related-note.md"
+	dbx := newFakeNotesDropbox(testVaultRoot)
+	dbx.files[related] = []byte("# Related")
+	h := newTestNotesHandler(&fakeWatchitlaterClient{current: stagedRecord()}, dbx)
+
+	rec := httptest.NewRecorder()
+	h.HandleGet(rec, httptest.NewRequest(http.MethodGet, "/api/watching/note", nil))
+	assertSameKeys(t, "watching-note.json", rec)
+
+	rec = httptest.NewRecorder()
+	h.HandleRelatedPreview(rec, httptest.NewRequest(http.MethodGet, "/api/watching/note/related-preview?path="+related, nil))
+	assertSameKeys(t, "watching-note-related.json", rec)
+
+	rec = httptest.NewRecorder()
+	h.HandleSearch(rec, httptest.NewRequest(http.MethodGet, "/api/watching/note/search?q=rel", nil))
+	assertSameKeys(t, "watching-note-search.json", rec)
+}
