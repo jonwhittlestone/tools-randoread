@@ -177,6 +177,52 @@ class AppModelTest {
         model.email()
         assertThat(state.emailStatus).isEqualTo("failed to fetch the note to email")
     }
+
+    // --- Sharing a photo to randoread (05.12, D23, D25) ---------------------
+
+    @Test fun `a share while reading Watching switches to Daily`() = runBlocking<Unit> {
+        store.session = validSession
+        store.lastSection = "watching"
+        model.start()
+        respondFixture(200, "note.json")
+        model.shareArrived()
+        assertThat(state.section).isEqualTo(Section.DAILY)
+        assertThat(state.view).isEqualTo(View.NOTE)
+        assertThat(server.takeRequest().url.encodedPath).isEqualTo("/randoread/api/daily")
+    }
+
+    @Test fun `a share before the app starts lands on Daily, not the last section`() = runBlocking<Unit> {
+        store.session = validSession
+        store.lastSection = "rando-clipped"
+        model.shareArrived()
+        assertThat(server.requestCount).isEqualTo(0)
+        respondFixture(200, "note.json")
+        model.start()
+        assertThat(state.section).isEqualTo(Section.DAILY)
+    }
+
+    @Test fun `a share while logged out waits, then login lands on Daily`() = runBlocking<Unit> {
+        store.lastSection = "rando-clipped"
+        model.start()
+        model.shareArrived()
+        assertThat(state.screen).isEqualTo(Screen.LOGIN)
+        assertThat(server.requestCount).isEqualTo(0)
+        respondFixture(200, "auth-valid.json")
+        respondFixture(200, "note.json")
+        model.login("tok")
+        assertThat(state.section).isEqualTo(Section.DAILY)
+    }
+
+    @Test fun `after a share has landed, a later start uses the last section again`() = runBlocking<Unit> {
+        store.session = validSession
+        model.shareArrived()
+        respondFixture(200, "note.json")
+        model.start()
+        store.lastSection = "rando-clipped"
+        respondFixture(200, "note.json")
+        model.start()
+        assertThat(state.section).isEqualTo(Section.RANDO_CLIPPED)
+    }
 }
 
 /** Watching It Later is a section, but its view is the Watching model's, not a note (05.09.06, S3). */

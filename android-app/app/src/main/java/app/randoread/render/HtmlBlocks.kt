@@ -55,7 +55,10 @@ object HtmlBlocks {
                 number = if (ordered) start + i else null,
                 checked = box?.hasAttr("checked"),
             )
-            listOf(item) + li.children().filter { it.tagName() in setOf("ul", "ol") }.flatMap { listItems(it, depth + 1) }
+            // A photo in the item (oh-two writes one under each entry, 05.13) follows it as an image.
+            val images = own.filterIsInstance<Element>().flatMap { if (it.tagName() == "img") listOf(it) else it.select("img") }
+                .map { Image(it.absUrl("src"), it.attr("alt")) }
+            listOf(item) + images + li.children().filter { it.tagName() in setOf("ul", "ol") }.flatMap { listItems(it, depth + 1) }
         }
     }
 

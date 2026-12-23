@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 
 /** A draft waiting for OK, with the time and photo captured when it was sent; [message] if an apply failed. */
-data class PendingDraft(val draft: Draft, val nowIso: String, val image: Upload?, val message: String? = null)
+data class PendingDraft(val draft: Draft, val nowIso: String, val image: Upload?, val applyID: String, val message: String? = null)
 
 data class JournalState(
     val available: Boolean = false,
@@ -24,6 +24,8 @@ data class JournalState(
     val status: String = "",
     val pending: PendingDraft? = null,
     val applying: Boolean = false,
+    /** Bumped when a shared photo arrives, so the bar focuses the caption box each time (05.12, D23). */
+    val focusCaption: Int = 0,
 ) {
     val placeholder get() = if (image != null) Journal.CAPTION_PLACEHOLDER else Journal.DEFAULT_PLACEHOLDER
     val unavailableMessage get() = if (available) null else Journal.UNAVAILABLE
@@ -39,6 +41,7 @@ class Journal(
     private val clock: () -> OffsetDateTime = OffsetDateTime::now,
     private val sleep: suspend (Long) -> Unit = { delay(it) },
     private val onUnauthorized: () -> Unit = {},
+    private val newApplyID: () -> String = { java.util.UUID.randomUUID().toString() },
 ) {
     private val _state = MutableStateFlow(JournalState())
     val state: StateFlow<JournalState> = _state
@@ -64,6 +67,15 @@ class Journal(
         is ImagePick.Picked.Refused -> _state.update { it.copy(status = picked.message) }
     }
 
+    /** The last [JournalState.focusCaption] the bar acted on, so a return to Daily doesn't focus again. */
+    var captionFocusedFor = 0
+
+    /** A photo shared to randoread: attached like 📎, then the caption box is asked for. */
+    fun attachShared(picked: ImagePick.Picked) {
+        attachPicked(picked)
+        if (picked is ImagePick.Picked.Image) _state.update { it.copy(focusCaption = it.focusCaption + 1) }
+    }
+
     /** Enter or the send button. Ignored while a draft is in flight (05.08.04), with no text, or when unreachable. */
     suspend fun send() {
         val s = _state.value
@@ -77,7 +89,7 @@ class Journal(
                 _state.update { it.copy(status = "Connection hiccup, retrying… ($n/$total)") }
             }) { api.journalDraft(text, nowIso) }
             _state.update {
-                it.copy(sending = false, status = "", text = "", image = null, pending = PendingDraft(draft, nowIso, image))
+                it.copy(sending = false, status = "", text = "", image = null, pending = PendingDraft(draft, nowIso, image, newApplyID()))
             }
         } catch (e: Unauthorized) {
             _state.update { it.copy(sending = false) }
@@ -98,7 +110,7 @@ class Journal(
         if (_state.value.applying) return null
         _state.update { it.copy(applying = true, pending = p.copy(message = null)) }
         return try {
-            withRetry { api.journalApply(p.draft.heading, p.draft.insertionMarkdown, p.nowIso, p.image) }
+            withRetry { api.journalApply(p.draft.heading, p.draft.insertionMarkdown, p.nowIso, p.image, p.applyID) }
             _state.update { it.copy(applying = false, pending = null) }
             p.draft.heading
         } catch (e: Unauthorized) {

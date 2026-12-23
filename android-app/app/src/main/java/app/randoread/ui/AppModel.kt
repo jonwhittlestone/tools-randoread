@@ -86,7 +86,7 @@ class AppModel(
             _state.update { it.copy(screen = Screen.LOGIN) }
             return
         }
-        select(Section.fromKey(store.lastSection) ?: Section.DAILY)
+        select(landing())
     }
 
     suspend fun login(input: String) {
@@ -108,7 +108,20 @@ class AppModel(
         }
         store.session = session
         _state.update { it.copy(busy = false) }
-        select(Section.fromKey(store.lastSection) ?: Section.DAILY)
+        select(landing())
+    }
+
+    /** A photo was shared to randoread (05.12, D23): the oh-two bar is on Daily, so go there now, or once logged in (D25). */
+    suspend fun shareArrived() {
+        if (_state.value.screen == Screen.READING) select(Section.DAILY) else dailyForShare = true
+    }
+
+    private var dailyForShare = false
+
+    /** Where start and login land: Daily once after a share, else the last section. */
+    private fun landing(): Section {
+        if (dailyForShare) return Section.DAILY.also { dailyForShare = false }
+        return Section.fromKey(store.lastSection) ?: Section.DAILY
     }
 
     fun logout(message: String? = null) {

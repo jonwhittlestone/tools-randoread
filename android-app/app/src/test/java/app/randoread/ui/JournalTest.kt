@@ -23,6 +23,7 @@ class JournalTest {
     private val client = OkHttpClient.Builder().retryOnConnectionFailure(false).build()
     private val now = OffsetDateTime.parse("2026-12-23T08:30:05+01:00")
     private lateinit var journal: Journal
+    private var ids = 0
 
     init {
         journal = Journal(
@@ -30,6 +31,7 @@ class JournalTest {
             clock = { now },
             sleep = { ms -> slept += ms; statusDuringSleep += journal.state.value.status },
             onUnauthorized = { unauthorized = true },
+            newApplyID = { "draft-${++ids}" },
         )
     }
 
@@ -179,5 +181,69 @@ class JournalTest {
         respond(401, Fixtures.read("auth-invalid.json"))
         journal.send()
         assertThat(unauthorized).isTrue()
+    }
+
+    // --- A photo shared to randoread (05.12, D23) ---------------------------
+
+    private val photo = Upload("cat.jpg", "image/jpeg", byteArrayOf(1, 2, 3))
+
+    @Test fun `a shared photo is attached, the typed text kept, and the caption asked for`() {
+        journal.edit("half a thought")
+        journal.attachShared(ImagePick.Picked.Image(photo))
+        assertThat(state.image).isEqualTo(photo)
+        assertThat(state.text).isEqualTo("half a thought")
+        assertThat(state.placeholder).isEqualTo(Journal.CAPTION_PLACEHOLDER)
+        assertThat(state.focusCaption).isEqualTo(1)
+    }
+
+    @Test fun `each share asks for the caption again`() {
+        journal.attachShared(ImagePick.Picked.Image(photo))
+        journal.attachShared(ImagePick.Picked.Image(photo))
+        assertThat(state.focusCaption).isEqualTo(2)
+    }
+
+    @Test fun `a refused share says why and asks for nothing`() {
+        journal.attachShared(ImagePick.Picked.Refused(ImagePick.TOO_LARGE))
+        assertThat(state.image).isNull()
+        assertThat(state.status).isEqualTo(ImagePick.TOO_LARGE)
+        assertThat(state.focusCaption).isEqualTo(0)
+    }
+
+    // --- One applyID per draft (05.13) ----------------------------------------
+
+    private fun applyIDOf(body: String) = Regex("name=\"applyID\"\r\n\r\n([^\r]*)\r\n").find(body)?.groupValues?.get(1)
+
+    @Test fun `a retried apply sends the same applyID`() = runBlocking<Unit> {
+        ready()
+        respond(200, Fixtures.read("journal-draft.json"))
+        journal.send()
+        dropConnection()
+        respond(200, Fixtures.read("journal-apply.json"))
+        assertThat(journal.confirm()).isNotNull()
+        server.takeRequest() // the draft
+        val first = applyIDOf(server.takeRequest().body!!.utf8())
+        val retry = applyIDOf(server.takeRequest().body!!.utf8())
+        assertThat(first).isEqualTo("draft-1")
+        assertThat(retry).isEqualTo("draft-1")
+    }
+
+    @Test fun `OK again after a failure reuses the applyID, and the next draft gets a new one`() = runBlocking<Unit> {
+        ready()
+        respond(200, Fixtures.read("journal-draft.json"))
+        journal.send()
+        respond(502, """{"error":"failed to save today's daily note"}""")
+        assertThat(journal.confirm()).isNull()
+        respond(200, Fixtures.read("journal-apply.json"))
+        assertThat(journal.confirm()).isNotNull()
+        journal.edit("another")
+        respond(200, Fixtures.read("journal-draft.json"))
+        journal.send()
+        respond(200, Fixtures.read("journal-apply.json"))
+        journal.confirm()
+        server.takeRequest() // the first draft
+        assertThat(applyIDOf(server.takeRequest().body!!.utf8())).isEqualTo("draft-1")
+        assertThat(applyIDOf(server.takeRequest().body!!.utf8())).isEqualTo("draft-1")
+        server.takeRequest() // the second draft
+        assertThat(applyIDOf(server.takeRequest().body!!.utf8())).isEqualTo("draft-2")
     }
 }

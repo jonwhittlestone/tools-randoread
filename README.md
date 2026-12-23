@@ -171,6 +171,8 @@ reading sections (Daily, Rando, Rando Clipped, Most Recently Clipped),
 Clippings with Send to RM2, the oh-two bar with photo attach and paste, and
 Watching it Later (Media3 HLS player with MP4 fallback, emoji tags, Next,
 history, and the video's notes with autosave, ticks and linked notes).
+Sharing one photo to randoread from another app opens Daily with the photo
+attached in the oh-two bar, ready for its caption.
 
 Prerequisites: JDK 17+, the Android SDK (`platform-tools`, `platforms;android-36`),
 and a phone with wireless debugging. Copy `android-app/local.mk.example` to

@@ -13,6 +13,7 @@ import okhttp3.HttpUrl
 import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.MultipartBody
 import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
 import okhttp3.Request
 import okhttp3.RequestBody
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -186,14 +187,16 @@ class RandoreadApi(
     }
 
     /** Writes the draft into today's note; the photo, if any, is uploaded only now. */
-    suspend fun journalApply(heading: String, insertionMarkdown: String, nowIso: String, image: Upload?): Applied {
+    /** [applyID]: one per draft, so a retry is written only once (design doc 05.13). */
+    suspend fun journalApply(heading: String, insertionMarkdown: String, nowIso: String, image: Upload?, applyID: String): Applied {
         val form = MultipartBody.Builder().setType(MultipartBody.FORM)
             .addFormDataPart("heading", heading)
             .addFormDataPart("insertionMarkdown", insertionMarkdown)
             .addFormDataPart("nowIso", nowIso)
+            .addFormDataPart("applyID", applyID)
             .apply { image?.let { addFormDataPart("image", it.name, it.bytes.toRequestBody(it.mime.toMediaType())) } }
             .build()
-        return call(Request.Builder().url(url("api/journal/apply")).post(form).build()) { json.decodeFromString(ok(it)) }
+        return call(Request.Builder().url(url("api/journal/apply")).post(form).build(), slow = true) { json.decodeFromString(ok(it)) }
     }
 
     /** [skipStaleCheck] right after staging from history: that video is already tagged and would otherwise be replaced at once. */
@@ -255,11 +258,16 @@ class RandoreadApi(
         call(Request.Builder().url(url(path)).post(body).build()) { ok(it) }
     }
 
-    private suspend fun <T> call(request: Request, authed: Boolean = true, handle: (Response) -> T): T =
+    /** For apply: a large photo goes phone → server → Dropbox before the reply, which can take past the default 10 s (05.13). */
+    private val slowClient by lazy {
+        client.newBuilder().readTimeout(SLOW_TIMEOUT_S, TimeUnit.SECONDS).writeTimeout(SLOW_TIMEOUT_S, TimeUnit.SECONDS).build()
+    }
+
+    private suspend fun <T> call(request: Request, authed: Boolean = true, slow: Boolean = false, handle: (Response) -> T): T =
         withContext(Dispatchers.IO) {
             val withToken = if (authed) request.newBuilder().header(TOKEN_HEADER, token().orEmpty()).build() else request
             try {
-                client.newCall(withToken).execute().use(handle)
+                (if (slow) slowClient else client).newCall(withToken).execute().use(handle)
             } catch (e: SerializationException) {
                 // Every caller handles IOException; an uncaught decode error would crash the app.
                 throw IOException("Unexpected reply from randoread", e)
@@ -278,6 +286,7 @@ class RandoreadApi(
 
     companion object {
         const val TOKEN_HEADER = "X-Auth-Token"
+        const val SLOW_TIMEOUT_S = 60L
         private val JSON = "application/json".toMediaType()
     }
 }

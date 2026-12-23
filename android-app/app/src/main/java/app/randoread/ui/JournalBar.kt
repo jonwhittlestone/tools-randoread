@@ -36,10 +36,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
@@ -78,6 +82,18 @@ fun JournalBar(journal: Journal, onApplied: suspend (heading: String) -> Unit) {
     LaunchedEffect(field) { snapshotFlow { field.text.toString() }.collect { journal.edit(it) } }
     LaunchedEffect(js.text) { if (field.text.toString() != js.text) field.setTextAndPlaceCursorAtEnd(js.text) }
 
+    // A shared photo asks for its caption (05.12, D23): focus the box and raise the keyboard
+    // once the bar is enabled, which may be after a login and the availability check.
+    val caption = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    LaunchedEffect(js.focusCaption, js.available) {
+        if (js.available && js.focusCaption > journal.captionFocusedFor) {
+            journal.captionFocusedFor = js.focusCaption
+            caption.requestFocus()
+            keyboard?.show()
+        }
+    }
+
     fun take(uris: List<Uri>) = scope.launch {
         val picked = withContext(Dispatchers.IO) { ImagePick.first(uris.map(resolver::imageItem)) }
         picked?.let(journal::attachPicked)
@@ -108,7 +124,7 @@ fun JournalBar(journal: Journal, onApplied: suspend (heading: String) -> Unit) {
             lineLimits = TextFieldLineLimits.SingleLine,
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
             onKeyboardAction = { scope.launch { journal.send() } },
-            modifier = Modifier.fillMaxWidth().contentReceiver { content ->
+            modifier = Modifier.fillMaxWidth().focusRequester(caption).contentReceiver { content ->
                 // A pasted image attaches like 📎 (05.08); anything else pastes as text.
                 if (!content.hasMediaType(MediaType.Image)) return@contentReceiver content
                 val uris = mutableListOf<Uri>()
