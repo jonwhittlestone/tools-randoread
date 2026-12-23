@@ -194,4 +194,18 @@ class NotesPaneTest {
         assertThat(p.state.value.pauseVideo).isEqualTo(2)
         assertThat(server.requestCount).isEqualTo(0)
     }
+
+    // Jon's smoke test: played again while the editor kept focus, then typed: it has to pause again.
+    @Test fun `typing asks the video to pause too, as the editor may keep focus after play`() = runBlocking<Unit> {
+        val p = pane(this)
+        opened(p)
+        p.edit()
+        respond("watching-note.json")
+        p.editorFocused()
+        p.type("a")
+        assertThat(p.state.value.pauseVideo).isEqualTo(2)
+        p.type("ab")
+        assertThat(p.state.value.pauseVideo).isEqualTo(3)
+        p.awaitIdle()
+    }
 }

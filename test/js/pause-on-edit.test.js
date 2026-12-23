@@ -79,3 +79,16 @@ test("focusing the link search changes nothing", () => {
   dispatch(window.document.body, "focusin", { target: search });
   assert.equal(window.document.body.classList.contains("notes-editing"), false);
 });
+
+// Jon's smoke test: after play, the editor can keep focus, so focusin never
+// fires again. Typing (or dictating) into it while the video plays pauses it
+// and shrinks it again.
+test("typing in the editor while the video plays pauses and shrinks it again", () => {
+  const { window, video, textarea } = page(true);
+  dispatch(window.document.body, "focusin", { target: textarea });
+  video.paused = false; // pressed play; the editor kept focus
+  dispatch(window.document.body, "play", { target: video });
+  dispatch(window.document.body, "input", { target: textarea });
+  assert.equal(video.paused, true);
+  assert.equal(window.document.body.classList.contains("video-shrunk"), true);
+});
