@@ -64,7 +64,7 @@ object HtmlBlocks {
         val rows = t.select("tbody tr").map { tr ->
             tr.select("td").map { td ->
                 val box = td.selectFirst("input[type=checkbox]")
-                Cell(spans(td), box?.hasAttr("checked"))
+                Cell(spans(td), box?.hasAttr("checked"), box?.attr("data-checkbox-index")?.toIntOrNull())
             }
         }
         return Table(header, rows)

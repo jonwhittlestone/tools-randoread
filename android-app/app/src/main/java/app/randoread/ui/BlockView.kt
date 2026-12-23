@@ -44,9 +44,12 @@ import coil3.compose.AsyncImage
 private val bodySize = 16.sp
 private val headingSizes = listOf(26.sp, 22.sp, 19.sp, 17.sp, 16.sp, 15.sp)
 
-/** Draws one [Block]. Sealed: a new block kind won't compile until it's drawn here. */
+/**
+ * Draws one [Block]. Sealed: a new block kind won't compile until it's drawn here.
+ * [onTick], when given, makes numbered table-cell boxes tappable (the Watching notes pane).
+ */
 @Composable
-fun BlockView(block: Block, folded: Boolean, onHeadingTap: () -> Unit) {
+fun BlockView(block: Block, folded: Boolean, onHeadingTap: () -> Unit, onTick: ((index: Int, checked: Boolean) -> Unit)? = null) {
     val uri = LocalUriHandler.current
     when (block) {
         is Heading -> Row(
@@ -68,7 +71,7 @@ fun BlockView(block: Block, folded: Boolean, onHeadingTap: () -> Unit) {
             Text(marker, Modifier.widthIn(min = 22.dp), color = c(Palette.textMuted), fontSize = bodySize)
             Body(block.spans)
         }
-        is Table -> TableView(block)
+        is Table -> TableView(block, onTick)
         is Quote -> Row(Modifier.padding(vertical = 6.dp).height(IntrinsicSize.Min)) {
             Box(Modifier.width(3.dp).fillMaxHeight().background(c(Palette.blockquote)))
             Body(block.spans, Modifier.padding(start = 12.dp))
@@ -102,7 +105,7 @@ private fun Body(spans: List<Span>, modifier: Modifier = Modifier) =
     Text(annotated(spans), modifier, color = c(Palette.textNormal), fontSize = bodySize, lineHeight = 24.sp)
 
 @Composable
-private fun TableView(table: Table) {
+private fun TableView(table: Table, onTick: ((Int, Boolean) -> Unit)?) {
     // Columns as wide as their widest cell; the table scrolls sideways if it's wider than the screen.
     Box(Modifier.padding(vertical = 6.dp).horizontalScroll(rememberScrollState())) {
         Column(Modifier.border(1.dp, c(Palette.border))) {
@@ -111,10 +114,14 @@ private fun TableView(table: Table) {
                 Row(Modifier.height(IntrinsicSize.Min)) {
                     row.forEach { cell ->
                         val text = (when (cell.checked) { true -> "☑ "; false -> "☐ "; null -> "" }) + plain(cell.spans)
+                        val index = cell.checkboxIndex
+                        val tap = if (onTick != null && index != null && cell.checked != null) {
+                            Modifier.clickable { onTick(index, !cell.checked) }
+                        } else Modifier
                         Text(
                             text,
                             Modifier.width(IntrinsicSize.Max).widthIn(min = 64.dp, max = 260.dp).fillMaxHeight()
-                                .border(0.5.dp, c(Palette.border)).padding(8.dp),
+                                .border(0.5.dp, c(Palette.border)).then(tap).padding(8.dp),
                             color = c(Palette.textNormal), fontSize = 14.sp,
                             fontWeight = if (r == 0) FontWeight.Bold else FontWeight.Normal,
                         )

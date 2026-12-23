@@ -121,6 +121,10 @@ class AppModel(
         _state.update {
             it.copy(screen = Screen.READING, section = section, view = View.NOTE, scrollTo = null, loading = true, note = null, blocks = emptyList(), error = null, emailStatus = null)
         }
+        if (section == Section.WATCHING) {
+            _state.update { it.copy(loading = false) }
+            return
+        }
         val result = guard { api.note(section) } ?: return
         // A slow reply for a section the user has already left is dropped.
         if (_state.value.section != section) return

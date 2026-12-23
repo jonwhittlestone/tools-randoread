@@ -179,6 +179,29 @@ class AppModelTest {
     }
 }
 
+/** Watching It Later is a section, but its view is the Watching model's, not a note (05.09.06, S3). */
+class WatchingSectionTest {
+    private val server = MockWebServer().apply { start() }
+    private val store = MemoryStore().apply { session = Session("tok", Instant.parse("2027-01-12T09:30:00Z")) }
+    private val model = AppModel(RandoreadApi(server.url("/randoread/"), OkHttpClient()) { "tok" }, store, clock = { Instant.parse("2026-12-23T10:00:00Z") })
+
+    @After fun tearDown() = server.close()
+
+    @Test fun `choosing Watching fetches no note and is remembered`() = runBlocking {
+        model.select(Section.WATCHING)
+        assertThat(server.requestCount).isEqualTo(0)
+        assertThat(model.state.value.section).isEqualTo(Section.WATCHING)
+        assertThat(model.state.value.loading).isFalse()
+        assertThat(store.lastSection).isEqualTo("watching")
+    }
+
+    @Test fun `Watching is the fifth pill, after the note sections`() {
+        assertThat(Section.entries.last()).isEqualTo(Section.WATCHING)
+        assertThat(Section.WATCHING.label).isEqualTo("Watching it Later 👀")
+        assertThat(Section.fromKey("watching")).isEqualTo(Section.WATCHING)
+    }
+}
+
 class MemoryStore : Store {
     override var session: Session? = null
     override var lastSection: String? = null

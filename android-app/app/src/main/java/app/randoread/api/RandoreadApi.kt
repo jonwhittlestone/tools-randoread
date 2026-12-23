@@ -5,6 +5,8 @@ import java.io.IOException
 import java.time.Instant
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 import okhttp3.HttpUrl
@@ -32,6 +34,80 @@ data class Draft(val heading: String, val insertionMarkdown: String, val reply: 
 @Serializable
 data class Applied(val html: String, val raw: String, val path: String)
 
+/** Watching It Later's view (`GET /api/watching`, design doc 05.09.06, D14). */
+@Serializable
+enum class WatchingState {
+    @SerialName("staged") STAGED,
+    @SerialName("fetching") FETCHING,
+    @SerialName("caughtUp") CAUGHT_UP,
+}
+
+@Serializable
+data class WatchingView(
+    val title: String,
+    val titleRight: String = "",
+    val state: WatchingState,
+    val record: WatchRecord? = null,
+)
+
+/** The staged video. Media URLs are relative and already carry `?token=`; [hlsURL] is empty without a stream. */
+@Serializable
+data class WatchRecord(
+    val videoID: String,
+    val title: String,
+    val youtubeURL: String = "",
+    val downloadedAt: String = "",
+    val uploadedAt: String = "",
+    val playlistRank: Int = 0,
+    val emoji: String = "",
+    val dailyLimitReached: Boolean = false,
+    val videoURL: String,
+    val thumbnailURL: String,
+    val hlsURL: String = "",
+)
+
+/** Progress of a Next or stage job (`GET /api/watching/next/status`). */
+@Serializable
+data class NextStatus(
+    val running: Boolean = false,
+    val done: Boolean = false,
+    val noneLeft: Boolean = false,
+    val bytesTransferred: Long = 0,
+    val totalBytes: Long = 0,
+    val percent: Double = 0.0,
+    val error: String = "",
+)
+
+/** A previously tagged video (`GET /api/watching/history`), most recently tagged first. */
+@Serializable
+data class HistoryVideo(
+    val videoID: String,
+    val title: String,
+    val youtubeURL: String = "",
+    val downloadedAt: String = "",
+    val uploadedAt: String = "",
+    val emoji: String = "",
+    val categorizedAt: String = "",
+)
+
+/** A "## vault references" entry, or a link-search hit: a vault note's title and path. */
+@Serializable
+data class NoteRef(val title: String, val path: String)
+
+/** The staged video's own note (`/api/watching/note`); [exists] is false until the first save. */
+@Serializable
+data class WatchNote(
+    val html: String,
+    val raw: String,
+    val path: String,
+    val exists: Boolean = false,
+    val references: List<NoteRef> = emptyList(),
+)
+
+/** A related vault note, shown and edited in place of the video's own (`…/related-preview`, `…/related-save`). */
+@Serializable
+data class RelatedNote(val html: String, val raw: String, val path: String, val title: String = "")
+
 /** A photo to attach at apply time. */
 class Upload(val name: String, val mime: String, val bytes: ByteArray)
 
@@ -54,7 +130,8 @@ class RandoreadApi(
     private val client: OkHttpClient,
     private val token: () -> String?,
 ) {
-    private val json = Json { ignoreUnknownKeys = true }
+    // coerceInputValues: Go encodes an empty slice as null, so null takes a field's default (e.g. references = []).
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
 
     @Serializable private class AuthReply(val valid: Boolean = false, val expiresAt: String? = null)
     @Serializable private class DropboxStatus(val connected: Boolean = false)
@@ -63,6 +140,13 @@ class RandoreadApi(
     @Serializable private class ClippingsReply(val clippings: List<Clipping> = emptyList())
     @Serializable private class JournalStatus(val available: Boolean = false)
     @Serializable private class DraftRequest(val userText: String, val nowIso: String)
+    @Serializable private class EmojiRequest(val videoID: String, val emoji: String)
+    @Serializable private class HistoryReply(val videos: List<HistoryVideo> = emptyList())
+    @Serializable private class ContentRequest(val content: String)
+    @Serializable private class CheckboxRequest(val index: Int, val checked: Boolean)
+    @Serializable private class PathRequest(val path: String)
+    @Serializable private class RelatedSaveRequest(val path: String, val content: String)
+    @Serializable private class SearchReply(val results: List<NoteRef> = emptyList())
 
     /** Checks [candidate] with the server (`GET /api/auth`): a session, or null if it's not valid. */
     suspend fun validate(candidate: String): Session? {
@@ -112,6 +196,56 @@ class RandoreadApi(
         return call(Request.Builder().url(url("api/journal/apply")).post(form).build()) { json.decodeFromString(ok(it)) }
     }
 
+    /** [skipStaleCheck] right after staging from history: that video is already tagged and would otherwise be replaced at once. */
+    suspend fun watching(skipStaleCheck: Boolean = false): WatchingView =
+        get(if (skipStaleCheck) "api/watching?skipStaleCheck=1" else "api/watching") { json.decodeFromString(it) }
+
+    suspend fun setEmoji(videoID: String, emoji: String) =
+        post("api/watching/emoji", json.encodeToString(EmojiRequest.serializer(), EmojiRequest(videoID, emoji)).toRequestBody(JSON))
+
+    /** Starts fetching the next video; follow it with [nextStatus]. */
+    suspend fun next() = post("api/watching/next", "".toRequestBody(null))
+
+    suspend fun nextStatus(): NextStatus = get("api/watching/next/status") { json.decodeFromString(it) }
+
+    suspend fun history(): List<HistoryVideo> = get("api/watching/history") { json.decodeFromString<HistoryReply>(it).videos }
+
+    /** Re-stages an older video; follow it with [nextStatus], as for [next]. */
+    suspend fun stage(videoID: String) {
+        val stageUrl = url("api/watching/stage/").newBuilder().addPathSegment(videoID).build()
+        call(Request.Builder().url(stageUrl).post("".toRequestBody(null)).build()) { ok(it) }
+    }
+
+    // --- The Watching notes pane (design doc 05.09.06, S3 commit 5) ---------
+
+    suspend fun watchingNote(): WatchNote = get("api/watching/note") { json.decodeFromString(it) }
+
+    suspend fun saveWatchingNote(content: String): WatchNote =
+        postFor("api/watching/note", json.encodeToString(ContentRequest.serializer(), ContentRequest(content)))
+
+    /** Ticks table-cell box number [index] (as `data-checkbox-index`) in the saved note. */
+    suspend fun setNoteCheckbox(index: Int, checked: Boolean): WatchNote =
+        postFor("api/watching/note/checkbox", json.encodeToString(CheckboxRequest.serializer(), CheckboxRequest(index, checked)))
+
+    suspend fun searchNotes(query: String): List<NoteRef> {
+        val searchUrl = url("api/watching/note/search").newBuilder().addQueryParameter("q", query).build()
+        return call(Request.Builder().url(searchUrl).build()) { json.decodeFromString<SearchReply>(ok(it)).results }
+    }
+
+    suspend fun addRelated(path: String): WatchNote =
+        postFor("api/watching/note/related", json.encodeToString(PathRequest.serializer(), PathRequest(path)))
+
+    suspend fun relatedPreview(path: String): RelatedNote {
+        val previewUrl = url("api/watching/note/related-preview").newBuilder().addQueryParameter("path", path).build()
+        return call(Request.Builder().url(previewUrl).build()) { json.decodeFromString(ok(it)) }
+    }
+
+    suspend fun saveRelated(path: String, content: String): RelatedNote =
+        postFor("api/watching/note/related-save", json.encodeToString(RelatedSaveRequest.serializer(), RelatedSaveRequest(path, content)))
+
+    private suspend inline fun <reified T> postFor(path: String, body: String): T =
+        call(Request.Builder().url(url(path)).post(body.toRequestBody(JSON)).build()) { json.decodeFromString<T>(ok(it)) }
+
     fun url(relative: String): HttpUrl = baseUrl.resolve(relative) ?: error("bad path $relative")
 
     private suspend fun <T> get(path: String, decode: (String) -> T): T =
@@ -124,7 +258,12 @@ class RandoreadApi(
     private suspend fun <T> call(request: Request, authed: Boolean = true, handle: (Response) -> T): T =
         withContext(Dispatchers.IO) {
             val withToken = if (authed) request.newBuilder().header(TOKEN_HEADER, token().orEmpty()).build() else request
-            client.newCall(withToken).execute().use(handle)
+            try {
+                client.newCall(withToken).execute().use(handle)
+            } catch (e: SerializationException) {
+                // Every caller handles IOException; an uncaught decode error would crash the app.
+                throw IOException("Unexpected reply from randoread", e)
+            }
         }
 
     /** The body of a 2xx response; otherwise the matching exception. */

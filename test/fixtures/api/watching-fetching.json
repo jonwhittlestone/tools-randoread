@@ -1,0 +1,8 @@
+{
+  "title": "Watching it Later 👀",
+  "html": "<div class=\"watching\"><p>Fetching a video…</p></div>",
+  "path": "watching",
+  "titleRight": "",
+  "state": "fetching",
+  "record": null
+}

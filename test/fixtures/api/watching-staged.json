@@ -1,0 +1,20 @@
+{
+  "title": "Watching it Later 👀",
+  "html": "<div class=\"watching\"><p>Synthetic staged video.</p></div>",
+  "path": "watching",
+  "titleRight": "",
+  "state": "staged",
+  "record": {
+    "videoID": "synthVid01",
+    "title": "A synthetic video",
+    "youtubeURL": "https://www.youtube.com/watch?v=synthVid01",
+    "downloadedAt": "2026-12-22T07:00:00Z",
+    "uploadedAt": "2026-12-01T12:00:00Z",
+    "playlistRank": 3,
+    "emoji": "",
+    "dailyLimitReached": false,
+    "videoURL": "api/watching/video?token=tok",
+    "thumbnailURL": "api/watching/thumbnail?token=tok",
+    "hlsURL": "api/watching/hls/index.m3u8?token=tok"
+  }
+}

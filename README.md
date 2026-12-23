@@ -163,6 +163,41 @@ repo's `go 1.22.2` toolchain pin, which the Dockerfile/CI also pin to);
 `github.com/bmaupin/go-epub` (EPUB generation for Send to RM2, also pinned
 clear of any toolchain bump). Everything else is stdlib.
 
+## Android app
+
+`android-app/` is a native Kotlin + Jetpack Compose client of this server's
+JSON API, sideloaded onto a phone (never on the Play Store). It covers the
+reading sections (Daily, Rando, Rando Clipped, Most Recently Clipped),
+Clippings with Send to RM2, the oh-two bar with photo attach and paste, and
+Watching it Later (Media3 HLS player with MP4 fallback, emoji tags, Next,
+history, and the video's notes with autosave, ticks and linked notes).
+
+Prerequisites: JDK 17+, the Android SDK (`platform-tools`, `platforms;android-36`),
+and a phone with wireless debugging. Copy `android-app/local.mk.example` to
+`android-app/local.mk` (gitignored) and set `PHONE` and `TOKEN`.
+
+```bash
+cd android-app
+make doctor          # JDK, SDK, local.mk, phone, build output outside Dropbox
+make test            # JVM unit tests: API client, state machines, HTML rendering
+make install-phone   # connect, build, install and start on the phone
+make login-phone     # log in with TOKEN via the randoread://login deep link
+make help            # every target
+```
+
+Build output goes to `~/.cache/tools-randoread-android`, outside Dropbox.
+
+```
+ Compose screens ──draw──▶ state machines (Journal, Watching, NotesPane…)
+                                │  pure JVM, unit-tested
+                                ▼
+                        RandoreadApi (OkHttp + kotlinx.serialization)
+                                │  Bearer token
+                                ▼
+                  this Go server's /api/*  (contract-tested against
+                                            test/fixtures/api/*.json)
+```
+
 ## Deploying
 
 ```bash
