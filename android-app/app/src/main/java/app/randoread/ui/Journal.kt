@@ -14,7 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
 
 /** A draft waiting for OK, with the time and photo captured when it was sent; [message] if an apply failed. */
-data class PendingDraft(val draft: Draft, val nowIso: String, val image: Upload?, val message: String? = null)
+data class PendingDraft(val draft: Draft, val nowIso: String, val image: Upload?, val applyID: String, val message: String? = null)
 
 data class JournalState(
     val available: Boolean = false,
@@ -41,6 +41,7 @@ class Journal(
     private val clock: () -> OffsetDateTime = OffsetDateTime::now,
     private val sleep: suspend (Long) -> Unit = { delay(it) },
     private val onUnauthorized: () -> Unit = {},
+    private val newApplyID: () -> String = { java.util.UUID.randomUUID().toString() },
 ) {
     private val _state = MutableStateFlow(JournalState())
     val state: StateFlow<JournalState> = _state
@@ -88,7 +89,7 @@ class Journal(
                 _state.update { it.copy(status = "Connection hiccup, retrying… ($n/$total)") }
             }) { api.journalDraft(text, nowIso) }
             _state.update {
-                it.copy(sending = false, status = "", text = "", image = null, pending = PendingDraft(draft, nowIso, image))
+                it.copy(sending = false, status = "", text = "", image = null, pending = PendingDraft(draft, nowIso, image, newApplyID()))
             }
         } catch (e: Unauthorized) {
             _state.update { it.copy(sending = false) }
@@ -109,7 +110,7 @@ class Journal(
         if (_state.value.applying) return null
         _state.update { it.copy(applying = true, pending = p.copy(message = null)) }
         return try {
-            withRetry { api.journalApply(p.draft.heading, p.draft.insertionMarkdown, p.nowIso, p.image) }
+            withRetry { api.journalApply(p.draft.heading, p.draft.insertionMarkdown, p.nowIso, p.image, p.applyID) }
             _state.update { it.copy(applying = false, pending = null) }
             p.draft.heading
         } catch (e: Unauthorized) {

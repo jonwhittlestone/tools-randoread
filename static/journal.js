@@ -390,6 +390,7 @@
     // resolveNow doc comment on why apply must target the same day draft
     // did, not re-derive "now" again.
     formData.append("nowIso", draft.nowIso);
+    formData.append("applyID", draft.applyID);
     if (draft.imageFile) {
       formData.append("image", draft.imageFile);
     }
@@ -459,7 +460,9 @@
         // attach UI now (rather than after apply) lets the next entry
         // start with a clean slate immediately, same as input.value above.
         clearAttachedImage();
-        openModal(Object.assign({}, result.data, { nowIso: nowIso, imageFile: imageFile }));
+        // One applyID per draft (05.13): every apply attempt for it, retries
+        // and a second OK after a failure included, is written only once.
+        openModal(Object.assign({}, result.data, { nowIso: nowIso, imageFile: imageFile, applyID: window.newApplyID() }));
       })
       .catch(function () {
         setSending(false);
