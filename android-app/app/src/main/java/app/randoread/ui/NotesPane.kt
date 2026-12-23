@@ -35,6 +35,8 @@ data class NotesUi(
     val tickError: String? = null,
     val picking: Boolean = false,
     val results: List<NoteRef> = emptyList(),
+    /** Bumped each time the editor gets focus; the player pauses whenever it changes (05.11, D21). */
+    val pauseVideo: Int = 0,
 ) {
     val active: ShownNote?
         get() = related?.let { ShownNote(it.html, it.raw, it.path, it.title) } ?: main?.let { ShownNote(it.html, it.raw, it.path) }
@@ -103,6 +105,13 @@ class NotesPane(
         val note = _state.value.active ?: return
         _state.update { it.copy(editing = true, draft = note.raw, saveStatus = "") }
     }
+
+    /**
+     * The editor got focus: ask the video to pause. Voice typing is the
+     * keyboard's recognizer on the mic, which also hears the speaker, and no
+     * app can filter it. The video isn't resumed; press play to carry on.
+     */
+    fun editorFocused() = _state.update { it.copy(pauseVideo = it.pauseVideo + 1) }
 
     /** Each change restarts the 1.5 s wait; only the last text is saved. */
     fun type(text: String) {
