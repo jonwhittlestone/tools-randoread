@@ -19,7 +19,8 @@ sealed interface Block {
     /** [number] is set for numbered lists; [checked] for task items (`- [ ]`). */
     data class ListItem(val depth: Int, val spans: List<Span>, val number: Int? = null, val checked: Boolean? = null) : Block
     data class Table(val header: List<List<Span>>, val rows: List<List<Cell>>) : Block
-    data class Cell(val spans: List<Span>, val checked: Boolean? = null)
+    /** [checkboxIndex] numbers a table-cell box as the server does, for ticking it (Watching notes, 05.09.06). */
+    data class Cell(val spans: List<Span>, val checked: Boolean? = null, val checkboxIndex: Int? = null)
     data class Quote(val spans: List<Span>) : Block
     data class Code(val text: String, val language: String?) : Block
     data object Rule : Block

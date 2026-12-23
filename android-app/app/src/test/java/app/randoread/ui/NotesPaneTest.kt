@@ -36,7 +36,7 @@ class NotesPaneTest {
         p.awaitIdle()
     }
 
-    @Test fun `folded by default, and nothing is fetched until it opens`() = runBlocking {
+    @Test fun `folded by default, and nothing is fetched until it opens`() = runBlocking<Unit> {
         val p = pane(this)
         assertThat(p.state.value.expanded).isFalse()
         assertThat(server.requestCount).isEqualTo(0)
@@ -46,7 +46,7 @@ class NotesPaneTest {
         assertThat(p.state.value.references.map { it.title }).containsExactly("synthetic / related note")
     }
 
-    @Test fun `it loads once: folding and reopening keeps what it has`() = runBlocking {
+    @Test fun `it loads once, so folding and reopening keeps what it has`() = runBlocking<Unit> {
         val p = pane(this)
         opened(p)
         p.toggle(); p.awaitIdle()
@@ -54,14 +54,14 @@ class NotesPaneTest {
         assertThat(server.requestCount).isEqualTo(1)
     }
 
-    @Test fun `a failed load says so`() = runBlocking {
+    @Test fun `a failed load says so`() = runBlocking<Unit> {
         val p = pane(this)
         server.enqueue(MockResponse.Builder().code(400).body("""{"error":"no video currently staged"}""").build())
         p.toggle(); p.awaitIdle()
         assertThat(p.state.value.error).isEqualTo("no video currently staged")
     }
 
-    @Test fun `typing saves once, 1_5 s after the last change, with the time`() = runBlocking {
+    @Test fun `typing saves once, 1_5 s after the last change, with the time`() = runBlocking<Unit> {
         val p = pane(this)
         opened(p)
         p.edit()
@@ -76,7 +76,7 @@ class NotesPaneTest {
         assertThat(p.state.value.draft).isEqualTo("abc")
     }
 
-    @Test fun `a failed save says so and keeps the text`() = runBlocking {
+    @Test fun `a failed save says so and keeps the text`() = runBlocking<Unit> {
         val p = pane(this)
         opened(p)
         p.edit()
@@ -86,7 +86,7 @@ class NotesPaneTest {
         assertThat(p.state.value.draft).isEqualTo("abc")
     }
 
-    @Test fun `Done saves a pending edit straight away and shows the note`() = runBlocking {
+    @Test fun `Done saves a pending edit straight away and shows the note`() = runBlocking<Unit> {
         val p = pane(this)
         opened(p)
         p.edit()
@@ -98,7 +98,7 @@ class NotesPaneTest {
         assertThat(slept).doesNotContain(1500L)
     }
 
-    @Test fun `leaving the app flushes a pending edit`() = runBlocking {
+    @Test fun `leaving the app flushes a pending edit`() = runBlocking<Unit> {
         val p = pane(this)
         opened(p)
         p.edit()
@@ -108,14 +108,14 @@ class NotesPaneTest {
         assertThat(paths().last()).isEqualTo("POST /randoread/api/watching/note")
     }
 
-    @Test fun `folding the pane flushes too, and with nothing pending nothing is sent`() = runBlocking {
+    @Test fun `folding the pane flushes too, and with nothing pending nothing is sent`() = runBlocking<Unit> {
         val p = pane(this)
         opened(p)
         p.toggle(); p.awaitIdle()
         assertThat(server.requestCount).isEqualTo(1)
     }
 
-    @Test fun `ticking a box saves it; a failed tick is undone with a message`() = runBlocking {
+    @Test fun `ticking a box saves it, and a failed tick is undone with a message`() = runBlocking<Unit> {
         val p = pane(this)
         opened(p)
         respond("watching-note.json")
@@ -129,7 +129,7 @@ class NotesPaneTest {
         assertThat(p.state.value.tickError).isEqualTo("Couldn't save that tick. Try again.")
     }
 
-    @Test fun `a reference opens the related note, and tapping it again returns to main`() = runBlocking {
+    @Test fun `a reference opens the related note, and tapping it again returns to main`() = runBlocking<Unit> {
         val p = pane(this)
         opened(p)
         respond("watching-note-related.json")
@@ -143,7 +143,7 @@ class NotesPaneTest {
         assertThat(paths().last()).isEqualTo("GET /randoread/api/watching/note")
     }
 
-    @Test fun `editing a related note saves it at its own path`() = runBlocking {
+    @Test fun `editing a related note saves it at its own path`() = runBlocking<Unit> {
         val p = pane(this)
         opened(p)
         respond("watching-note-related.json")
@@ -157,7 +157,7 @@ class NotesPaneTest {
         assertThat(last.body?.utf8()).isEqualTo("""{"path":"/jw-mind/synthetic/related-note.md","content":"edited"}""")
     }
 
-    @Test fun `link search waits 250 ms after typing; choosing a result links it and closes the picker`() = runBlocking {
+    @Test fun `link search waits 250 ms after typing, and choosing a result links it and closes the picker`() = runBlocking<Unit> {
         val p = pane(this)
         opened(p)
         p.togglePicker()
@@ -175,7 +175,7 @@ class NotesPaneTest {
         assertThat(requests.last()).isEqualTo("POST /randoread/api/watching/note/related")
     }
 
-    @Test fun `an empty search clears the results without asking`() = runBlocking {
+    @Test fun `an empty search clears the results without asking`() = runBlocking<Unit> {
         val p = pane(this)
         opened(p)
         p.togglePicker()

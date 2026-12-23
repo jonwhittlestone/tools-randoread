@@ -89,6 +89,24 @@ data class HistoryVideo(
     val categorizedAt: String = "",
 )
 
+/** A "## vault references" entry, or a link-search hit: a vault note's title and path. */
+@Serializable
+data class NoteRef(val title: String, val path: String)
+
+/** The staged video's own note (`/api/watching/note`); [exists] is false until the first save. */
+@Serializable
+data class WatchNote(
+    val html: String,
+    val raw: String,
+    val path: String,
+    val exists: Boolean = false,
+    val references: List<NoteRef> = emptyList(),
+)
+
+/** A related vault note, shown and edited in place of the video's own (`…/related-preview`, `…/related-save`). */
+@Serializable
+data class RelatedNote(val html: String, val raw: String, val path: String, val title: String = "")
+
 /** A photo to attach at apply time. */
 class Upload(val name: String, val mime: String, val bytes: ByteArray)
 
@@ -122,6 +140,11 @@ class RandoreadApi(
     @Serializable private class DraftRequest(val userText: String, val nowIso: String)
     @Serializable private class EmojiRequest(val videoID: String, val emoji: String)
     @Serializable private class HistoryReply(val videos: List<HistoryVideo> = emptyList())
+    @Serializable private class ContentRequest(val content: String)
+    @Serializable private class CheckboxRequest(val index: Int, val checked: Boolean)
+    @Serializable private class PathRequest(val path: String)
+    @Serializable private class RelatedSaveRequest(val path: String, val content: String)
+    @Serializable private class SearchReply(val results: List<NoteRef> = emptyList())
 
     /** Checks [candidate] with the server (`GET /api/auth`): a session, or null if it's not valid. */
     suspend fun validate(candidate: String): Session? {
@@ -190,6 +213,36 @@ class RandoreadApi(
         val stageUrl = url("api/watching/stage/").newBuilder().addPathSegment(videoID).build()
         call(Request.Builder().url(stageUrl).post("".toRequestBody(null)).build()) { ok(it) }
     }
+
+    // --- The Watching notes pane (design doc 05.09.06, S3 commit 5) ---------
+
+    suspend fun watchingNote(): WatchNote = get("api/watching/note") { json.decodeFromString(it) }
+
+    suspend fun saveWatchingNote(content: String): WatchNote =
+        postFor("api/watching/note", json.encodeToString(ContentRequest.serializer(), ContentRequest(content)))
+
+    /** Ticks table-cell box number [index] (as `data-checkbox-index`) in the saved note. */
+    suspend fun setNoteCheckbox(index: Int, checked: Boolean): WatchNote =
+        postFor("api/watching/note/checkbox", json.encodeToString(CheckboxRequest.serializer(), CheckboxRequest(index, checked)))
+
+    suspend fun searchNotes(query: String): List<NoteRef> {
+        val searchUrl = url("api/watching/note/search").newBuilder().addQueryParameter("q", query).build()
+        return call(Request.Builder().url(searchUrl).build()) { json.decodeFromString<SearchReply>(ok(it)).results }
+    }
+
+    suspend fun addRelated(path: String): WatchNote =
+        postFor("api/watching/note/related", json.encodeToString(PathRequest.serializer(), PathRequest(path)))
+
+    suspend fun relatedPreview(path: String): RelatedNote {
+        val previewUrl = url("api/watching/note/related-preview").newBuilder().addQueryParameter("path", path).build()
+        return call(Request.Builder().url(previewUrl).build()) { json.decodeFromString(ok(it)) }
+    }
+
+    suspend fun saveRelated(path: String, content: String): RelatedNote =
+        postFor("api/watching/note/related-save", json.encodeToString(RelatedSaveRequest.serializer(), RelatedSaveRequest(path, content)))
+
+    private suspend inline fun <reified T> postFor(path: String, body: String): T =
+        call(Request.Builder().url(url(path)).post(body.toRequestBody(JSON)).build()) { json.decodeFromString<T>(ok(it)) }
 
     fun url(relative: String): HttpUrl = baseUrl.resolve(relative) ?: error("bad path $relative")
 
