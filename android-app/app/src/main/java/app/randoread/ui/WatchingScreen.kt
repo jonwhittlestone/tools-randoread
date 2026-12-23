@@ -140,6 +140,7 @@ private fun Staged(record: WatchRecord, ui: WatchingUi, watching: Watching, onNe
     Progress(ui.progress)
     val next = NextButton.of(record)
     Button(enabled = next.enabled && !ui.polling, onClick = onNext) { Text(next.label) }
+    NotesPaneView(record.videoID, watching)
 
     if (picking) {
         EmojiDialog(

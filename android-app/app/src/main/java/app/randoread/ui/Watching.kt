@@ -62,6 +62,9 @@ class Watching(
     private val _state = MutableStateFlow(WatchingUi())
     val state: StateFlow<WatchingUi> = _state
 
+    /** The notes pane for the staged video; [scope] should outlive the screen so a pending save still lands. */
+    fun notesPane(scope: kotlinx.coroutines.CoroutineScope) = NotesPane(api, scope, onUnauthorized = onUnauthorized)
+
     /** A record's relative media URL (token included) as the absolute URL the player and Coil need. */
     fun media(relative: String): String = api.url(relative).toString()
 
