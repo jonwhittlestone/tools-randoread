@@ -1,6 +1,8 @@
 package app.randoread.ui
 
+import android.view.LayoutInflater
 import androidx.annotation.OptIn
+import app.randoread.R
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
@@ -86,7 +88,7 @@ private fun Player(hls: String?, mp4: String) {
         }
     }
     AndroidView(
-        factory = { PlayerView(it).apply { this.player = player } },
+        factory = { (LayoutInflater.from(it).inflate(R.layout.player_view, null) as PlayerView).apply { this.player = player } },
         modifier = Modifier.fillMaxSize(),
     )
 }

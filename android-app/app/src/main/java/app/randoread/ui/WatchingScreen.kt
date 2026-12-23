@@ -152,7 +152,7 @@ private fun Staged(record: WatchRecord, ui: WatchingUi, watching: Watching, onNe
     }
 }
 
-private val META_LABEL = 110.dp
+private val META_LABEL = 130.dp
 
 @Composable
 private fun Meta(label: String, value: String) = Row {
