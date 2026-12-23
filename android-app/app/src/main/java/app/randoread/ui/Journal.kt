@@ -58,6 +58,12 @@ class Journal(
     fun attach(image: Upload) = _state.update { it.copy(image = image) }
     fun clearImage() = _state.update { it.copy(image = null) }
 
+    /** A photo from 📎 or a paste: attached, or the reason it wasn't shown in the status line. */
+    fun attachPicked(picked: ImagePick.Picked) = when (picked) {
+        is ImagePick.Picked.Image -> _state.update { it.copy(image = picked.upload, status = "") }
+        is ImagePick.Picked.Refused -> _state.update { it.copy(status = picked.message) }
+    }
+
     /** Enter or the send button. Ignored while a draft is in flight (05.08.04), with no text, or when unreachable. */
     suspend fun send() {
         val s = _state.value
