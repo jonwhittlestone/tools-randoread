@@ -523,6 +523,18 @@ a:hover {
   box-shadow: 0 12px 0 var(--bg-secondary);
 }
 
+/* main-randoread.md 05.11 (D22) — while the notes editor has focus the
+   keyboard leaves little room, so the header (pills and title) hides and the
+   paused video shrinks to a strip. pause-on-edit.js sets both classes; play
+   removes video-shrunk, leaving the editor removes both. */
+body.notes-editing .app-header {
+  display: none;
+}
+
+body.video-shrunk .watching:has(.watching-notes-panel:not(.hidden)) video {
+  max-height: 15vh;
+}
+
 .watching-meta {
   display: grid;
   grid-template-columns: auto 1fr;
