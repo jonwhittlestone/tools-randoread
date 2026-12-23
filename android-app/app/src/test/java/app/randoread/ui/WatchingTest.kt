@@ -197,6 +197,26 @@ class WatchingTest {
         assertThat(state.error).isEqualTo("failed to stage video")
         assertThat(state.progress).isNull()
     }
+
+    // 05.11 (D22): with the keyboard up over the notes editor, the pills and
+    // title hide and the paused video shrinks. Back can drop the keyboard
+    // while the editor keeps focus, so it takes both.
+    @Test fun `compact only while the editor has focus and the keyboard shows`() {
+        assertThat(watching.state.value.compact(imeVisible = true)).isFalse()
+        watching.editorFocus(true)
+        assertThat(watching.state.value.compact(imeVisible = true)).isTrue()
+        assertThat(watching.state.value.compact(imeVisible = false)).isFalse()
+        watching.editorFocus(false)
+        assertThat(watching.state.value.compact(imeVisible = true)).isFalse()
+    }
+
+    @Test fun `loading a video ends compact, as its editor is gone`() = runBlocking<Unit> {
+        watching.editorFocus(true)
+        fixture("watching-staged.json")
+        watching.load()
+        assertThat(watching.state.value.compact(imeVisible = true)).isFalse()
+    }
+
 }
 
 class EmojisTest {
