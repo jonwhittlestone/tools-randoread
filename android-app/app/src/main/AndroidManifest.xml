@@ -18,6 +18,12 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Share one photo to randoread: it lands in Daily's oh-two bar (design doc 05.12, D23, D24). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="image/*" />
+            </intent-filter>
             <!-- make login-phone: randoread://login?token=… (design doc D7) -->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

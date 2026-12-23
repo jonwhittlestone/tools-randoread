@@ -66,6 +66,9 @@ class Journal(
         is ImagePick.Picked.Refused -> _state.update { it.copy(status = picked.message) }
     }
 
+    /** The last [JournalState.focusCaption] the bar acted on, so a return to Daily doesn't focus again. */
+    var captionFocusedFor = 0
+
     /** A photo shared to randoread: attached like 📎, then the caption box is asked for. */
     fun attachShared(picked: ImagePick.Picked) {
         attachPicked(picked)
