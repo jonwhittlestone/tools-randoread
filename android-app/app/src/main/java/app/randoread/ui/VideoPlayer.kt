@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,21 +44,21 @@ import coil3.compose.AsyncImage
  * is in the background.
  */
 @Composable
-fun VideoPlayer(hls: String?, mp4: String, poster: String, modifier: Modifier = Modifier) {
+fun VideoPlayer(hls: String?, mp4: String, poster: String, modifier: Modifier = Modifier, pauseSignal: Int = 0) {
     var started by remember(mp4) { mutableStateOf(false) }
     Box(modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black), contentAlignment = Alignment.Center) {
         if (!started) {
             AsyncImage(poster, "Video thumbnail", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             Text("▶", Modifier.clickable { started = true }, color = Color.White, fontSize = 56.sp)
         } else {
-            Player(hls, mp4)
+            Player(hls, mp4, pauseSignal)
         }
     }
 }
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun Player(hls: String?, mp4: String) {
+private fun Player(hls: String?, mp4: String, pauseSignal: Int) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val player = remember(hls, mp4) {
@@ -87,6 +88,9 @@ private fun Player(hls: String?, mp4: String) {
             player.release()
         }
     }
+    // Each change of pauseSignal pauses (05.11, D21); the value it started with doesn't.
+    val startSignal = remember(player) { pauseSignal }
+    LaunchedEffect(player, pauseSignal) { if (pauseSignal != startSignal) player.pause() }
     AndroidView(
         factory = { (LayoutInflater.from(it).inflate(R.layout.player_view, null) as PlayerView).apply { this.player = player } },
         modifier = Modifier.fillMaxSize(),
