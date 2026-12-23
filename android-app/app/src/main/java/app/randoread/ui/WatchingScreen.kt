@@ -85,10 +85,14 @@ private fun WatchingTitle(ui: WatchingUi, onBreadcrumb: () -> Unit) {
                 onBreadcrumb()
             }) { append(Watching.TITLE) }
         }
-        Text(crumb, Modifier.weight(1f), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        // The title keeps its natural width; the countdown gets what's left and wraps (it once squeezed the title to one word a line).
+        Text(crumb, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, softWrap = false)
         val right = ui.view?.titleRight.orEmpty()
         if (!ui.showingHistory && right.isNotEmpty()) {
-            Text(right, Modifier.padding(start = 8.dp), color = c(Palette.textMuted), fontSize = 12.sp)
+            Text(
+                right, Modifier.weight(1f).padding(start = 8.dp), color = c(Palette.textMuted), fontSize = 12.sp,
+                textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            )
         }
     }
 }
