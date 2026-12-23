@@ -193,3 +193,25 @@ func TestHandleClippedHasNoCooldown(t *testing.T) {
 		}
 	}
 }
+
+// A clipping saved after the cached listing was taken must still be picked:
+// the newest clipping comes from ClippingsLister, not the cached Lister.
+func TestHandleClippedPicksNewestFromClippingsLister(t *testing.T) {
+	now := time.Date(2026, 12, 23, 15, 5, 0, 0, time.UTC)
+	older := mdEntryModified("/DropsyncFiles/jw-mind/Clippings/older.md", now.Add(-96*time.Hour))
+	fresh := mdEntryModified("/DropsyncFiles/jw-mind/Clippings/just clipped.md", now.Add(-1*time.Minute))
+	h, downloader := newTestClippedHandler(t, []dropbox.Entry{older}, now)
+	downloader.files[fresh.Path] = []byte("## just clipped")
+	h.ClippingsLister = &fakeLister{entries: []dropbox.Entry{older, fresh}}
+
+	rec := httptest.NewRecorder()
+	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/api/clipped", nil))
+
+	var body struct {
+		Title string `json:"title"`
+	}
+	json.NewDecoder(rec.Body).Decode(&body) //nolint:errcheck
+	if body.Title != "Clippings / just clipped" {
+		t.Errorf("expected the clipping only the fresh listing has, got title %q", body.Title)
+	}
+}
