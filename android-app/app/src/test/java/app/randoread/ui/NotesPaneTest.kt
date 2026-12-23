@@ -183,4 +183,15 @@ class NotesPaneTest {
         assertThat(p.state.value.results).isEmpty()
         assertThat(server.requestCount).isEqualTo(1)
     }
+
+    // 05.11 (D21): voice typing hears the video through the mic, so focusing the editor pauses it.
+    @Test fun `focusing the editor asks the video to pause, every time`() = runBlocking<Unit> {
+        val p = pane(this)
+        assertThat(p.state.value.pauseVideo).isEqualTo(0)
+        p.editorFocused()
+        assertThat(p.state.value.pauseVideo).isEqualTo(1)
+        p.editorFocused() // played again, then back into the editor
+        assertThat(p.state.value.pauseVideo).isEqualTo(2)
+        assertThat(server.requestCount).isEqualTo(0)
+    }
 }
