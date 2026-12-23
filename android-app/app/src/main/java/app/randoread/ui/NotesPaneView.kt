@@ -23,6 +23,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.UriHandler
@@ -41,15 +42,14 @@ import kotlinx.coroutines.launch
 
 /**
  * The staged video's notes (design doc 05.09.06, S3 commit 6): draws
- * [NotesPane]'s state. A new video gets a fresh pane. A pending edit is saved
+ * [NotesPane]'s state. The caller makes a fresh pane per video. A pending edit is saved
  * when the app goes to the background or the pane leaves the screen, as the
  * web's sendBeacon does on closing the tab.
  */
 @Composable
-fun NotesPaneView(videoID: String, watching: Watching) {
+fun NotesPaneView(pane: NotesPane, watching: Watching) {
     val lifecycleOwner = LocalLifecycleOwner.current
     val activityScope = lifecycleOwner.lifecycleScope
-    val pane = remember(videoID) { watching.notesPane(activityScope) }
     val ui by pane.state.collectAsState()
     val scope = rememberCoroutineScope()
 
@@ -84,7 +84,10 @@ fun NotesPaneView(videoID: String, watching: Watching) {
         when {
             ui.loading -> Text("Loading…", color = c(Palette.textMuted))
             ui.error != null -> Text(ui.error!!, color = c(Palette.h5))
-            ui.editing -> Editor(ui, onType = pane::type)
+            ui.editing -> Editor(ui, onType = pane::type, onFocus = { focused ->
+                if (focused) pane.editorFocused()
+                watching.editorFocus(focused)
+            })
             else -> ui.active?.let { note ->
                 Body(
                     html = note.html,
@@ -136,11 +139,14 @@ private fun Picker(ui: NotesUi, onQuery: (String) -> Unit, onPick: (String) -> U
 }
 
 @Composable
-private fun Editor(ui: NotesUi, onType: (String) -> Unit) {
+private fun Editor(ui: NotesUi, onType: (String) -> Unit, onFocus: (Boolean) -> Unit) {
+    // Done removes the editor while it has focus; make sure the compact layout ends with it.
+    DisposableEffect(Unit) { onDispose { onFocus(false) } }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         OutlinedTextField(
             value = ui.draft, onValueChange = onType,
-            modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp),
+            // 05.11 (D21): voice typing hears the video, so the editor's focus pauses it.
+            modifier = Modifier.fillMaxWidth().heightIn(min = 220.dp).onFocusChanged { onFocus(it.isFocused) },
             textStyle = androidx.compose.ui.text.TextStyle(fontFamily = FontFamily.Monospace, fontSize = 14.sp, color = c(Palette.textNormal)),
         )
         Text(ui.saveStatus, color = c(Palette.textMuted), fontSize = 13.sp)

@@ -183,4 +183,29 @@ class NotesPaneTest {
         assertThat(p.state.value.results).isEmpty()
         assertThat(server.requestCount).isEqualTo(1)
     }
+
+    // 05.11 (D21): voice typing hears the video through the mic, so focusing the editor pauses it.
+    @Test fun `focusing the editor asks the video to pause, every time`() = runBlocking<Unit> {
+        val p = pane(this)
+        assertThat(p.state.value.pauseVideo).isEqualTo(0)
+        p.editorFocused()
+        assertThat(p.state.value.pauseVideo).isEqualTo(1)
+        p.editorFocused() // played again, then back into the editor
+        assertThat(p.state.value.pauseVideo).isEqualTo(2)
+        assertThat(server.requestCount).isEqualTo(0)
+    }
+
+    // Jon's smoke test: played again while the editor kept focus, then typed: it has to pause again.
+    @Test fun `typing asks the video to pause too, as the editor may keep focus after play`() = runBlocking<Unit> {
+        val p = pane(this)
+        opened(p)
+        p.edit()
+        respond("watching-note.json")
+        p.editorFocused()
+        p.type("a")
+        assertThat(p.state.value.pauseVideo).isEqualTo(2)
+        p.type("ab")
+        assertThat(p.state.value.pauseVideo).isEqualTo(3)
+        p.awaitIdle()
+    }
 }

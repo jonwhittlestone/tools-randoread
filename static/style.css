@@ -510,6 +510,31 @@ a:hover {
   margin-bottom: 12px;
 }
 
+/* main-randoread.md 05.11 (D20) — while Notes is open, the video stays at the
+   top of #note-scroll and the notes scroll beneath it. Capped at 45vh so a
+   desktop-wide video still leaves room for the notes; the shadow paints over
+   the 12px margin below it so text doesn't show through the gap. */
+.watching:has(.watching-notes-panel:not(.hidden)) video {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  max-height: 45vh;
+  background: var(--bg-secondary);
+  box-shadow: 0 12px 0 var(--bg-secondary);
+}
+
+/* main-randoread.md 05.11 (D22) — while the notes editor has focus the
+   keyboard leaves little room, so the header (pills and title) hides and the
+   paused video shrinks to a strip. pause-on-edit.js sets both classes; play
+   removes video-shrunk, leaving the editor removes both. */
+body.notes-editing .app-header {
+  display: none;
+}
+
+body.video-shrunk .watching:has(.watching-notes-panel:not(.hidden)) video {
+  max-height: 15vh;
+}
+
 .watching-meta {
   display: grid;
   grid-template-columns: auto 1fr;

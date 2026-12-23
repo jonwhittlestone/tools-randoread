@@ -1,5 +1,12 @@
 package app.randoread.ui
 
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.isImeVisible
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.lifecycle.lifecycleScope
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.key
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -53,6 +60,7 @@ import app.randoread.api.WatchingState
 import kotlinx.coroutines.launch
 
 /** Watching It Later (design doc 05.09.06, S3 commit 4): draws [Watching]'s state. */
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun WatchingScreen(watching: Watching) {
     val ui by watching.state.collectAsState()
@@ -63,7 +71,8 @@ fun WatchingScreen(watching: Watching) {
     BackHandler(enabled = ui.showingHistory) { scope.launch { watching.load() } }
 
     Column(Modifier.fillMaxSize()) {
-        WatchingTitle(ui, onBreadcrumb = { scope.launch { watching.openHistory() } })
+        // 05.11 (D22): hidden in the compact layout, to leave the keyboard room for the editor.
+        if (!ui.compact(WindowInsets.isImeVisible)) WatchingTitle(ui, onBreadcrumb = { scope.launch { watching.openHistory() } })
         Column(
             Modifier.weight(1f).fillMaxWidth().background(c(Palette.bgSecondary)).padding(horizontal = 16.dp),
         ) {
@@ -104,47 +113,65 @@ private fun Muted(text: String, modifier: Modifier = Modifier) = Text(text, modi
 private fun Video(ui: WatchingUi, watching: Watching) {
     val scope = rememberCoroutineScope()
     val view = ui.view ?: return
+    val record = view.record
+    if (view.state == WatchingState.STAGED && record != null) {
+        key(record.videoID) { Staged(record, ui, watching, onNext = { scope.launch { watching.next(record) } }) }
+        return
+    }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Spacer(Modifier.height(4.dp))
         ui.message?.let { Text(it, color = c(Palette.h5)) }
-        when (view.state) {
-            WatchingState.CAUGHT_UP -> Text("You’re all caught up 🎉", color = c(Palette.textNormal))
-            WatchingState.FETCHING -> {
-                Text("Fetching a video…", color = c(Palette.textNormal))
-                Progress(ui.progress)
-            }
-            WatchingState.STAGED -> view.record?.let { record -> Staged(record, ui, watching, onNext = { scope.launch { watching.next(record) } }) }
+        if (view.state == WatchingState.CAUGHT_UP) {
+            Text("You’re all caught up 🎉", color = c(Palette.textNormal))
+        } else {
+            Text("Fetching a video…", color = c(Palette.textNormal))
+            Progress(ui.progress)
         }
         Spacer(Modifier.height(24.dp))
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 private fun Staged(record: WatchRecord, ui: WatchingUi, watching: Watching, onNext: () -> Unit) {
     val scope = rememberCoroutineScope()
-    val uri = LocalUriHandler.current
     var picking by remember { mutableStateOf(false) }
+    val activityScope = LocalLifecycleOwner.current.lifecycleScope
+    val pane = remember { watching.notesPane(activityScope) }
+    val notes by pane.state.collectAsState()
 
-    VideoPlayer(
-        hls = record.hlsURL.ifEmpty { null }?.let(watching::media),
-        mp4 = watching.media(record.videoURL),
-        poster = watching.media(record.thumbnailURL),
-    )
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-        Meta("Title", record.title)
-        Row {
-            Text("YouTube", Modifier.width(META_LABEL), color = c(Palette.textMuted), fontSize = 14.sp)
-            Text(record.youtubeURL, Modifier.clickable { uri.openUri(record.youtubeURL) }, color = c(Palette.cyan), fontSize = 14.sp)
+    // 05.11 (D20): while Notes is open the player sits above the scrolling column,
+    // so it stays on screen. movableContentOf moves it without restarting the video.
+    val player = remember {
+        movableContentOf { pauseSignal: Int, compact: Boolean ->
+            VideoPlayer(
+                hls = record.hlsURL.ifEmpty { null }?.let(watching::media),
+                mp4 = watching.media(record.videoURL),
+                poster = watching.media(record.thumbnailURL),
+                pauseSignal = pauseSignal,
+                compact = compact,
+            )
         }
-        Meta("Downloaded", record.downloadedAt)
-        Meta("Uploaded", record.uploadedAt)
-        Meta("Playlist rank", record.playlistRank.toString())
     }
-    OutlinedButton(onClick = { picking = true }) { Text(record.emoji.ifEmpty { "+ Tag as watched" }) }
-    Progress(ui.progress)
-    val next = NextButton.of(record)
-    Button(enabled = next.enabled && !ui.polling, onClick = onNext) { Text(next.label) }
-    NotesPaneView(record.videoID, watching)
+    val compact = ui.compact(WindowInsets.isImeVisible)
+    // imePadding: the scrolling notes end above the keyboard, so the editor can scroll into view.
+    Column(Modifier.fillMaxSize().imePadding()) {
+        if (notes.expanded) {
+            Spacer(Modifier.height(4.dp))
+            player(notes.pauseVideo, compact)
+        }
+        Column(
+            Modifier.weight(1f).verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Spacer(Modifier.height(4.dp))
+            ui.message?.let { Text(it, color = c(Palette.h5)) }
+            if (!notes.expanded) player(notes.pauseVideo, compact)
+            StagedDetails(record, ui, onNext, onTag = { picking = true })
+            NotesPaneView(pane, watching)
+            Spacer(Modifier.height(24.dp))
+        }
+    }
 
     if (picking) {
         EmojiDialog(
@@ -155,6 +182,25 @@ private fun Staged(record: WatchRecord, ui: WatchingUi, watching: Watching, onNe
             },
         )
     }
+}
+
+@Composable
+private fun StagedDetails(record: WatchRecord, ui: WatchingUi, onNext: () -> Unit, onTag: () -> Unit) {
+    val uri = LocalUriHandler.current
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Meta("Title", record.title)
+        Row {
+            Text("YouTube", Modifier.width(META_LABEL), color = c(Palette.textMuted), fontSize = 14.sp)
+            Text(record.youtubeURL, Modifier.clickable { uri.openUri(record.youtubeURL) }, color = c(Palette.cyan), fontSize = 14.sp)
+        }
+        Meta("Downloaded", record.downloadedAt)
+        Meta("Uploaded", record.uploadedAt)
+        Meta("Playlist rank", record.playlistRank.toString())
+    }
+    OutlinedButton(onClick = onTag) { Text(record.emoji.ifEmpty { "+ Tag as watched" }) }
+    Progress(ui.progress)
+    val next = NextButton.of(record)
+    Button(enabled = next.enabled && !ui.polling, onClick = onNext) { Text(next.label) }
 }
 
 private val META_LABEL = 130.dp
