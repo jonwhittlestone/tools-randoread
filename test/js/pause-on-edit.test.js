@@ -47,3 +47,35 @@ test("focusing anything else (the link search) leaves it playing", () => {
   dispatch(window.document.body, "focusin", { target: search });
   assert.equal(video.paused, false);
 });
+
+// 05.11 (D22): while the editor has focus, the header hides and the paused
+// video shrinks, so the keyboard leaves room to see what you type. Play
+// brings the video back to full size; leaving the editor brings the header back.
+test("focusing the editor hides the header and shrinks the video", () => {
+  const { window, textarea } = page(true);
+  dispatch(window.document.body, "focusin", { target: textarea });
+  assert.equal(window.document.body.classList.contains("notes-editing"), true);
+  assert.equal(window.document.body.classList.contains("video-shrunk"), true);
+});
+
+test("pressing play while editing brings the video back to full size, header still hidden", () => {
+  const { window, textarea, video } = page(true);
+  dispatch(window.document.body, "focusin", { target: textarea });
+  dispatch(window.document.body, "play", { target: video });
+  assert.equal(window.document.body.classList.contains("video-shrunk"), false);
+  assert.equal(window.document.body.classList.contains("notes-editing"), true);
+});
+
+test("leaving the editor brings everything back", () => {
+  const { window, textarea } = page(true);
+  dispatch(window.document.body, "focusin", { target: textarea });
+  dispatch(window.document.body, "focusout", { target: textarea });
+  assert.equal(window.document.body.classList.contains("notes-editing"), false);
+  assert.equal(window.document.body.classList.contains("video-shrunk"), false);
+});
+
+test("focusing the link search changes nothing", () => {
+  const { window, search } = page(true);
+  dispatch(window.document.body, "focusin", { target: search });
+  assert.equal(window.document.body.classList.contains("notes-editing"), false);
+});

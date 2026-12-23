@@ -28,3 +28,23 @@ func TestStyle_VideoPinnedWhileNotesOpen(t *testing.T) {
 		}
 	}
 }
+
+// main-randoread.md 05.11 (D22): while the notes editor has focus the header
+// hides, and while the video is paused there it shrinks, leaving the keyboard
+// room to show what's typed.
+func TestStyle_EditorFocusMakesRoom(t *testing.T) {
+	css := getPath(t, newMux(testConfig(t)), "/style.css").Body.String()
+	for _, rule := range []struct{ selector, want string }{
+		{`body.notes-editing .app-header`, "display: none"},
+		{`body.video-shrunk .watching:has(.watching-notes-panel:not(.hidden)) video`, "max-height"},
+	} {
+		block := regexp.MustCompile(`(?s)\n` + regexp.QuoteMeta(rule.selector) + ` \{(.*?)\}`).FindStringSubmatch(css)
+		if block == nil {
+			t.Errorf("style.css has no %s rule", rule.selector)
+			continue
+		}
+		if !strings.Contains(block[1], rule.want) {
+			t.Errorf("%s should have %q; rule is:%s", rule.selector, rule.want, block[1])
+		}
+	}
+}
