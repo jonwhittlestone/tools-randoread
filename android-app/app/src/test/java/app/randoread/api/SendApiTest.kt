@@ -70,9 +70,9 @@ class SendApiTest {
         assertThat(e.message).isEqualTo("oh-two is busy, try again in a moment")
     }
 
-    @Test fun `apply without a photo sends the three form fields`() = runBlocking {
+    @Test fun `apply without a photo sends the form fields and its applyID`() = runBlocking {
         respond(200, "journal-apply.json")
-        val applied = api.journalApply("## 🙏Gratitudes", "1. x", "2026-12-23T08:30:00Z", image = null)
+        val applied = api.journalApply("## 🙏Gratitudes", "1. x", "2026-12-23T08:30:00Z", image = null, applyID = "draft-1")
         assertThat(applied.path).isEqualTo("/jw-mind/periodic/daily/2026-12-23-W52-Wed.md")
         val request = server.takeRequest()
         assertThat(request.headers["Content-Type"]).startsWith("multipart/form-data")
@@ -80,12 +80,13 @@ class SendApiTest {
         assertThat(body).contains("name=\"heading\"\r\n\r\n## 🙏Gratitudes\r\n")
         assertThat(body).contains("name=\"insertionMarkdown\"\r\n\r\n1. x\r\n")
         assertThat(body).contains("name=\"nowIso\"\r\n\r\n2026-12-23T08:30:00Z\r\n")
+        assertThat(body).contains("name=\"applyID\"\r\n\r\ndraft-1\r\n")
         assertThat(body).doesNotContain("name=\"image\"")
     }
 
     @Test fun `apply with a photo adds it as the image part`() = runBlocking {
         respond(200, "journal-apply.json")
-        api.journalApply("## H", "x", "2026-12-23T08:30:00Z", Upload("tree.jpg", "image/jpeg", byteArrayOf(1, 2, 3)))
+        api.journalApply("## H", "x", "2026-12-23T08:30:00Z", Upload("tree.jpg", "image/jpeg", byteArrayOf(1, 2, 3)), "draft-1")
         val body = server.takeRequest().body!!.utf8()
         assertThat(body).contains("name=\"image\"; filename=\"tree.jpg\"")
         assertThat(body).contains("Content-Type: image/jpeg")
@@ -93,7 +94,7 @@ class SendApiTest {
 
     @Test fun `apply 422 explains the heading moved`() {
         server.enqueue(MockResponse.Builder().code(422).body("""{"error":"heading no longer found in today's note — try again"}""").build())
-        val e = assertThrows(ApiException::class.java) { runBlocking { api.journalApply("## H", "x", "now", null) } }
+        val e = assertThrows(ApiException::class.java) { runBlocking { api.journalApply("## H", "x", "now", null, "draft-1") } }
         assertThat(e.status).isEqualTo(422)
         assertThat(e.message).isEqualTo("heading no longer found in today's note — try again")
     }

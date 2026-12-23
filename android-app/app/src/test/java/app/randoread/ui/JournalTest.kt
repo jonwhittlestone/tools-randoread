@@ -23,6 +23,7 @@ class JournalTest {
     private val client = OkHttpClient.Builder().retryOnConnectionFailure(false).build()
     private val now = OffsetDateTime.parse("2026-12-23T08:30:05+01:00")
     private lateinit var journal: Journal
+    private var ids = 0
 
     init {
         journal = Journal(
@@ -30,6 +31,7 @@ class JournalTest {
             clock = { now },
             sleep = { ms -> slept += ms; statusDuringSleep += journal.state.value.status },
             onUnauthorized = { unauthorized = true },
+            newApplyID = { "draft-${++ids}" },
         )
     }
 
@@ -205,5 +207,43 @@ class JournalTest {
         assertThat(state.image).isNull()
         assertThat(state.status).isEqualTo(ImagePick.TOO_LARGE)
         assertThat(state.focusCaption).isEqualTo(0)
+    }
+
+    // --- One applyID per draft (05.13) ----------------------------------------
+
+    private fun applyIDOf(body: String) = Regex("name=\"applyID\"\r\n\r\n([^\r]*)\r\n").find(body)?.groupValues?.get(1)
+
+    @Test fun `a retried apply sends the same applyID`() = runBlocking<Unit> {
+        ready()
+        respond(200, Fixtures.read("journal-draft.json"))
+        journal.send()
+        dropConnection()
+        respond(200, Fixtures.read("journal-apply.json"))
+        assertThat(journal.confirm()).isNotNull()
+        server.takeRequest() // the draft
+        val first = applyIDOf(server.takeRequest().body!!.utf8())
+        val retry = applyIDOf(server.takeRequest().body!!.utf8())
+        assertThat(first).isEqualTo("draft-1")
+        assertThat(retry).isEqualTo("draft-1")
+    }
+
+    @Test fun `OK again after a failure reuses the applyID, and the next draft gets a new one`() = runBlocking<Unit> {
+        ready()
+        respond(200, Fixtures.read("journal-draft.json"))
+        journal.send()
+        respond(502, """{"error":"failed to save today's daily note"}""")
+        assertThat(journal.confirm()).isNull()
+        respond(200, Fixtures.read("journal-apply.json"))
+        assertThat(journal.confirm()).isNotNull()
+        journal.edit("another")
+        respond(200, Fixtures.read("journal-draft.json"))
+        journal.send()
+        respond(200, Fixtures.read("journal-apply.json"))
+        journal.confirm()
+        server.takeRequest() // the first draft
+        assertThat(applyIDOf(server.takeRequest().body!!.utf8())).isEqualTo("draft-1")
+        assertThat(applyIDOf(server.takeRequest().body!!.utf8())).isEqualTo("draft-1")
+        server.takeRequest() // the second draft
+        assertThat(applyIDOf(server.takeRequest().body!!.utf8())).isEqualTo("draft-2")
     }
 }
