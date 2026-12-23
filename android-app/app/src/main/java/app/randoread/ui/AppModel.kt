@@ -1,6 +1,7 @@
 package app.randoread.ui
 
 import app.randoread.api.ApiException
+import app.randoread.api.Clipping
 import app.randoread.api.Note
 import app.randoread.api.RandoreadApi
 import app.randoread.api.Section
@@ -12,6 +13,7 @@ import app.randoread.render.Folding
 import app.randoread.render.HtmlBlocks
 import java.io.IOException
 import java.time.Instant
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -23,6 +25,9 @@ interface Store {
 }
 
 enum class Screen { STARTING, LOGIN, READING }
+
+/** What the reading area shows: the section's note, or the Clippings list reached from its breadcrumb. */
+enum class View { NOTE, CLIPPINGS }
 
 data class AppState(
     val screen: Screen = Screen.STARTING,
@@ -37,7 +42,20 @@ data class AppState(
     val dropbox: String = "Dropbox: …",
     val dropboxConnected: Boolean? = null,
     val emailStatus: String? = null,
+    val view: View = View.NOTE,
+    val clippings: List<Clipping> = emptyList(),
+    /** Send to RM2 labels in progress, by clipping path; absent = idle. */
+    val rm2: Map<String, String> = emptyMap(),
 ) {
+    /** Clipped titles read "Clippings / {article}", and "Clippings" opens the list (as on the web). */
+    val clippingsBreadcrumb get() = note?.title?.startsWith(CLIPPINGS_PREFIX) == true
+
+    fun rm2Label(clipping: Clipping) = rm2[clipping.path] ?: "Send to RM2"
+
+    companion object {
+        const val CLIPPINGS_PREFIX = "Clippings / "
+    }
+
     /** On Daily the title doubles as "fold/unfold every ##" (design doc 05.04). */
     val titleFolds get() = section == Section.DAILY && note != null
 }
@@ -50,6 +68,8 @@ class AppModel(
     private val api: RandoreadApi,
     private val store: Store,
     private val clock: () -> Instant = Instant::now,
+    /** How long a "Sent ✓" stays up; a parameter so tests don't wait. */
+    private val sleep: suspend (Long) -> Unit = { delay(it) },
 ) {
     private val _state = MutableStateFlow(AppState())
     val state: StateFlow<AppState> = _state
@@ -97,7 +117,7 @@ class AppModel(
     suspend fun select(section: Section) {
         store.lastSection = section.key
         _state.update {
-            it.copy(screen = Screen.READING, section = section, loading = true, note = null, blocks = emptyList(), error = null, emailStatus = null)
+            it.copy(screen = Screen.READING, section = section, view = View.NOTE, loading = true, note = null, blocks = emptyList(), error = null, emailStatus = null)
         }
         val result = guard { api.note(section) } ?: return
         // A slow reply for a section the user has already left is dropped.
@@ -113,6 +133,31 @@ class AppModel(
     }
 
     suspend fun refresh() = select(_state.value.section)
+
+    suspend fun openClippings() {
+        _state.update { it.copy(view = View.CLIPPINGS, loading = true, clippings = emptyList(), error = null) }
+        val result = guard { api.clippings() } ?: return
+        _state.update { s ->
+            result.fold(
+                onSuccess = { list ->
+                    s.copy(loading = false, clippings = list, error = if (list.isEmpty()) "No clippings in the last 3 months." else null)
+                },
+                onFailure = { s.copy(loading = false, error = it.message) },
+            )
+        }
+    }
+
+    /** "Sending…" → "Sent ✓" or the server's reason → back to "Send to RM2" after 3 s. Ignored while a row is busy. */
+    suspend fun sendToRemarkable(clipping: Clipping) {
+        if (clipping.path in _state.value.rm2) return
+        setRm2(clipping, "Sending…")
+        val result = guard { api.sendToRemarkable(clipping.path, clipping.title) } ?: return
+        setRm2(clipping, result.fold({ "Sent ✓" }, { it.message ?: "Failed" }))
+        sleep(RM2_LABEL_MS)
+        _state.update { it.copy(rm2 = it.rm2 - clipping.path) }
+    }
+
+    private fun setRm2(clipping: Clipping, label: String) = _state.update { it.copy(rm2 = it.rm2 + (clipping.path to label)) }
 
     fun toggleFold(index: Int) = _state.update { it.copy(folding = it.folding.toggle(index)) }
 
@@ -163,6 +208,7 @@ class AppModel(
 
     companion object {
         const val TITLE_FOLD_LEVEL = 2
+        const val RM2_LABEL_MS = 3000L
         const val NO_NETWORK = "Couldn't reach randoread. Check the connection and try again."
     }
 }
