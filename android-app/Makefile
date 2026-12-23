@@ -62,6 +62,10 @@ build: ## Build the debug APK
 	$(GRADLE) :app:assembleDebug
 	@echo "APK: $(APK)"
 
+.PHONY: icons
+icons: ## Regenerate the launcher icon from ../static/icon-maskable-512.png (needs Pillow)
+	python3 scripts/icons.py
+
 .PHONY: clean
 clean: ## Delete the build output in ~/.cache
 	rm -rf $(CACHE)/build
