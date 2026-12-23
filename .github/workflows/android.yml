@@ -1,0 +1,40 @@
+name: Android
+
+# Only when the app or the API fixtures it shares with the Go tests change
+# (design doc 05.09.04, D8), so Go-only PRs stay fast.
+on:
+  push:
+    branches: [main]
+    paths: ['android-app/**', 'test/fixtures/**', 'static/style.css', 'static/icon-*.png', '.github/workflows/android.yml']
+  pull_request:
+    paths: ['android-app/**', 'test/fixtures/**', 'static/style.css', 'static/icon-*.png', '.github/workflows/android.yml']
+
+jobs:
+  android:
+    name: Unit tests and debug build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: android-app
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - uses: gradle/actions/setup-gradle@v4
+
+      # No local.mk in CI: Gradle finds the SDK through ANDROID_HOME, and no
+      # test needs a device or the login token.
+      - run: make test
+
+      - run: make build
+
+      - name: Upload test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-test-reports
+          path: ~/.cache/tools-randoread-android/build/app/reports/tests/

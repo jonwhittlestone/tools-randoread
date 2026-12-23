@@ -1,0 +1,8 @@
+# Copy to local.mk (gitignored) for settings specific to this machine.
+
+# The Pixel 8a, by its mDNS name (stable across IP and port changes): make install-phone
+PHONE = adb-43211JEKB09467
+
+# The randoread login token (the ?token= value of the login link in the design doc's
+# section 04). Used only by `make login-phone`; never commit it.
+TOKEN =
