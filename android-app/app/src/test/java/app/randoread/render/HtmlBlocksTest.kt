@@ -116,4 +116,14 @@ class HtmlBlocksTest {
         val cells = note.filterIsInstance<Block.Table>().single().rows.map { it[1] }
         assertThat(cells.map { it.checked to it.checkboxIndex }).containsExactly(false to 0, true to 1).inOrder()
     }
+
+    // 05.13: oh-two writes each photo inside its list item, as journal_apply.go does.
+    @Test fun `a photo inside a list item follows the item as an image`() {
+        val html = "<ul>\n<li><code>12:42</code>: Last Dec\n<img src=\"api/asset?path=%2Fa.jpg\" alt=\"assets/randoread/a.jpg\"></li>\n<li>next</li>\n</ul>"
+        val parsed = HtmlBlocks.parse(html, base)
+        assertThat(parsed).hasSize(3)
+        assertThat(text((parsed[0] as ListItem).spans).trim()).isEqualTo("12:42: Last Dec")
+        assertThat(parsed[1]).isEqualTo(Image("${base}api/asset?path=%2Fa.jpg", "assets/randoread/a.jpg"))
+        assertThat(text((parsed[2] as ListItem).spans)).isEqualTo("next")
+    }
 }
