@@ -1,12 +1,14 @@
 package handlers
 
 import (
+	"bytes"
 	"crypto/rand"
 	"encoding/hex"
 	"fmt"
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/jonwhittlestone/tools-randoread/internal/journal"
@@ -67,7 +69,36 @@ type JournalApplyHandler struct {
 	// can't make apply write to a different day's file than the one draft
 	// actually read the heading from.
 	Now func() time.Time
+
+	// applies remembers each applyID's answer (design doc 05.13), so a
+	// client retrying after a timeout gets the first answer instead of a
+	// second copy of the entry and photo.
+	appliesMu sync.Mutex
+	applies   map[string]*applyResult
 }
+
+// applyResult is one applyID's answer; done closes when it's known.
+type applyResult struct {
+	done   chan struct{}
+	status int
+	header http.Header
+	body   []byte
+	at     time.Time
+}
+
+// applyMemory is how long an applyID's answer is kept for replay.
+const applyMemory = 24 * time.Hour
+
+// recorder captures an answer so it can be replayed to a retry.
+type recorder struct {
+	header http.Header
+	status int
+	body   bytes.Buffer
+}
+
+func (r *recorder) Header() http.Header         { return r.header }
+func (r *recorder) Write(b []byte) (int, error) { return r.body.Write(b) }
+func (r *recorder) WriteHeader(status int)      { r.status = status }
 
 // NewJournalApplyHandler builds a JournalApplyHandler. now defaults to
 // time.Now if nil.
@@ -144,12 +175,68 @@ func sniffImageExtension(f io.Reader) (ext string, data []byte, ok bool) {
 // Re-downloads today's note rather than trusting a client-supplied copy, so
 // an edit made elsewhere between the draft and apply steps isn't silently
 // overwritten.
+//
+// An optional applyID field (one per draft) makes it safe to retry: the
+// first apply with an ID writes, and any repeat waits for that answer and
+// replays it (design doc 05.13). A failed apply is forgotten, so a retry
+// with the same ID tries again.
 func (h *JournalApplyHandler) HandleApply(w http.ResponseWriter, r *http.Request) {
 	r.Body = http.MaxBytesReader(w, r.Body, journalImageMaxBytes)
 	if err := r.ParseMultipartForm(journalImageMaxBytes); err != nil {
 		writeJSONError(w, http.StatusBadRequest, "invalid form data (or image too large)")
 		return
 	}
+	id := strings.TrimSpace(r.FormValue("applyID"))
+	if id == "" {
+		h.apply(w, r)
+		return
+	}
+
+	h.appliesMu.Lock()
+	if h.applies == nil {
+		h.applies = map[string]*applyResult{}
+	}
+	for k, old := range h.applies {
+		if old.status != 0 && time.Since(old.at) > applyMemory {
+			delete(h.applies, k)
+		}
+	}
+	if prev, ok := h.applies[id]; ok {
+		h.appliesMu.Unlock()
+		select {
+		case <-prev.done:
+		case <-r.Context().Done():
+			return
+		}
+		replay(w, prev)
+		return
+	}
+	res := &applyResult{done: make(chan struct{})}
+	h.applies[id] = res
+	h.appliesMu.Unlock()
+
+	rec := &recorder{header: http.Header{}, status: http.StatusOK}
+	h.apply(rec, r)
+	h.appliesMu.Lock()
+	res.status, res.header, res.body, res.at = rec.status, rec.header, rec.body.Bytes(), time.Now()
+	if rec.status != http.StatusOK {
+		delete(h.applies, id) // failed: a retry may try again
+	}
+	h.appliesMu.Unlock()
+	close(res.done)
+	replay(w, res)
+}
+
+func replay(w http.ResponseWriter, res *applyResult) {
+	for k, v := range res.header {
+		w.Header()[k] = v
+	}
+	w.WriteHeader(res.status)
+	w.Write(res.body) //nolint:errcheck
+}
+
+// apply does the work of HandleApply on an already-parsed form.
+func (h *JournalApplyHandler) apply(w http.ResponseWriter, r *http.Request) {
 
 	heading := strings.TrimSpace(r.FormValue("heading"))
 	insertionMarkdown := strings.TrimSpace(r.FormValue("insertionMarkdown"))
