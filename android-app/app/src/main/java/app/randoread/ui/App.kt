@@ -1,5 +1,6 @@
 package app.randoread.ui
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -16,6 +17,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -31,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -42,7 +45,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.text.LinkAnnotation
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.TextLinkStyles
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.withLink
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -66,14 +75,14 @@ private val colors = darkColorScheme(
 )
 
 @Composable
-fun App(model: AppModel) {
+fun App(model: AppModel, journal: Journal) {
     val state by model.state.collectAsState()
     MaterialTheme(colorScheme = colors) {
         Box(Modifier.fillMaxSize().background(c(Palette.bgPrimary)).safeDrawingPadding()) {
             when (state.screen) {
                 Screen.STARTING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 Screen.LOGIN -> LoginScreen(state, model)
-                Screen.READING -> ReadingScreen(state, model)
+                Screen.READING -> ReadingScreen(state, model, journal)
             }
         }
     }
@@ -115,13 +124,15 @@ private fun LoginScreen(state: AppState, model: AppModel) {
 }
 
 @Composable
-private fun ReadingScreen(state: AppState, model: AppModel) {
+private fun ReadingScreen(state: AppState, model: AppModel, journal: Journal) {
     val scope = rememberCoroutineScope()
+    // Back from the Clippings list returns to the note it was opened from.
+    BackHandler(enabled = state.view == View.CLIPPINGS) { scope.launch { model.refresh() } }
     Column(Modifier.fillMaxSize()) {
         Toolbar(state, model)
         HorizontalDivider(color = c(Palette.border))
         TitleRow(state, model)
-        Box(Modifier.fillMaxSize().background(c(Palette.bgSecondary))) {
+        Box(Modifier.weight(1f).fillMaxWidth().background(c(Palette.bgSecondary))) {
             when {
                 state.loading -> Text("Loading…", Modifier.padding(16.dp), color = c(Palette.textMuted))
                 state.error != null -> Column(Modifier.padding(16.dp)) {
@@ -129,8 +140,13 @@ private fun ReadingScreen(state: AppState, model: AppModel) {
                     Spacer(Modifier.height(12.dp))
                     OutlinedButton(onClick = { scope.launch { model.refresh() } }) { Text("Try again") }
                 }
+                state.view == View.CLIPPINGS -> ClippingsList(state, model)
                 else -> NoteBody(state, model)
             }
+        }
+        // oh-two writes into today's note, so its bar is on Daily only (C12).
+        if (state.section == Section.DAILY && state.view == View.NOTE) {
+            JournalBar(journal, onApplied = { heading -> model.reloadDailyRevealing(heading) })
         }
     }
 }
@@ -191,12 +207,25 @@ private fun Menu(open: Boolean, dismiss: () -> Unit, state: AppState, model: App
 
 @Composable
 private fun TitleRow(state: AppState, model: AppModel) {
+    val scope = rememberCoroutineScope()
     var tipOpen by remember { mutableStateOf(false) }
     val title = state.note?.title ?: if (state.loading) "Loading…" else ""
     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             val tap = if (state.titleFolds) Modifier.clickable { model.toggleAllFromTitle() } else Modifier
-            Text(title, tap.weight(1f, fill = false), color = c(Palette.h2), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            when {
+                // "Clippings" is a link to the list; the article name after it stays plain (as on the web).
+                state.view == View.CLIPPINGS || state.clippingsBreadcrumb -> {
+                    val crumb = buildAnnotatedString {
+                        withLink(LinkAnnotation.Clickable("clippings", TextLinkStyles(SpanStyle(color = c(Palette.cyan), textDecoration = TextDecoration.Underline))) {
+                            scope.launch { model.openClippings() }
+                        }) { append("Clippings") }
+                        if (state.view == View.NOTE) append(" / " + title.removePrefix(AppState.CLIPPINGS_PREFIX))
+                    }
+                    Text(crumb, Modifier.weight(1f, fill = false), color = c(Palette.h2), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+                }
+                else -> Text(title, tap.weight(1f, fill = false), color = c(Palette.h2), fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+            }
             if (state.titleFolds) {
                 Text("ℹ️", Modifier.padding(start = 8.dp).clickable { tipOpen = !tipOpen }, fontSize = 16.sp)
             }
@@ -214,7 +243,15 @@ private fun TitleRow(state: AppState, model: AppModel) {
 @Composable
 private fun NoteBody(state: AppState, model: AppModel) {
     val visible = state.folding.visibleIndices(state.blocks)
-    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp)) {
+    val list = rememberLazyListState()
+    // After an oh-two apply, bring the section that was written to into view, once.
+    LaunchedEffect(state.scrollTo) {
+        val target = state.scrollTo ?: return@LaunchedEffect
+        val position = visible.indexOf(target)
+        if (position >= 0) list.animateScrollToItem(position + 1) // +1: the top spacer
+        model.scrolled()
+    }
+    LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = list) {
         item { Spacer(Modifier.height(8.dp)) }
         itemsIndexed(visible, key = { _, i -> i }) { _, i ->
             BlockView(state.blocks[i], folded = state.folding.isFolded(i), onHeadingTap = { model.toggleFold(i) })
