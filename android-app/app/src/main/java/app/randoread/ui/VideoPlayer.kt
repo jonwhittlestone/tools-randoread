@@ -1,0 +1,92 @@
+package app.randoread.ui
+
+import androidx.annotation.OptIn
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.media3.common.MediaItem
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.ui.PlayerView
+import coil3.compose.AsyncImage
+
+/**
+ * The staged video (design doc 05.09.06, D15). Like the web's preload="none",
+ * only the poster loads until ▶ is tapped. Then Media3 plays the HLS stream,
+ * falling back to the MP4 on a player error, as static/hls-player.js does.
+ * The player is released when it leaves the screen and pauses when the app
+ * is in the background.
+ */
+@Composable
+fun VideoPlayer(hls: String?, mp4: String, poster: String, modifier: Modifier = Modifier) {
+    var started by remember(mp4) { mutableStateOf(false) }
+    Box(modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black), contentAlignment = Alignment.Center) {
+        if (!started) {
+            AsyncImage(poster, "Video thumbnail", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
+            Text("▶", Modifier.clickable { started = true }, color = Color.White, fontSize = 56.sp)
+        } else {
+            Player(hls, mp4)
+        }
+    }
+}
+
+@OptIn(UnstableApi::class)
+@Composable
+private fun Player(hls: String?, mp4: String) {
+    val context = LocalContext.current
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val player = remember(hls, mp4) {
+        ExoPlayer.Builder(context).build().apply {
+            var usingHls = hls != null
+            fun play(url: String, isHls: Boolean) {
+                setMediaItem(MediaItem.Builder().setUri(url).apply { if (isHls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build())
+                prepare()
+                playWhenReady = true
+            }
+            addListener(object : Player.Listener {
+                override fun onPlayerError(error: PlaybackException) {
+                    if (usingHls) {
+                        usingHls = false
+                        play(mp4, isHls = false)
+                    }
+                }
+            })
+            if (hls != null) play(hls, isHls = true) else play(mp4, isHls = false)
+        }
+    }
+    DisposableEffect(player, lifecycle) {
+        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_STOP) player.pause() }
+        lifecycle.addObserver(observer)
+        onDispose {
+            lifecycle.removeObserver(observer)
+            player.release()
+        }
+    }
+    AndroidView(
+        factory = { PlayerView(it).apply { this.player = player } },
+        modifier = Modifier.fillMaxSize(),
+    )
+}

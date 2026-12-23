@@ -11,6 +11,7 @@ import app.randoread.api.RandoreadApi
 import app.randoread.ui.App
 import app.randoread.ui.AppModel
 import app.randoread.ui.Journal
+import app.randoread.ui.Watching
 import app.randoread.ui.Screen
 import kotlinx.coroutines.launch
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -27,7 +28,8 @@ class MainActivity : ComponentActivity() {
         val api = RandoreadApi(BASE_URL.toHttpUrl(), client) { store.session?.token }
         model = AppModel(api, store)
         val journal = Journal(api, onUnauthorized = { model.logout("Your login has expired. Paste the new login link.") })
-        setContent { App(model, journal) }
+        val watching = Watching(api, onUnauthorized = { model.logout("Your login has expired. Paste the new login link.") })
+        setContent { App(model, journal, watching) }
         lifecycleScope.launch {
             val link = intent?.dataString
             if (link != null && link.startsWith("randoread://login")) model.login(link) else model.start()

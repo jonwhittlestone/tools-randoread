@@ -62,6 +62,9 @@ class Watching(
     private val _state = MutableStateFlow(WatchingUi())
     val state: StateFlow<WatchingUi> = _state
 
+    /** A record's relative media URL (token included) as the absolute URL the player and Coil need. */
+    fun media(relative: String): String = api.url(relative).toString()
+
     /** Shows the staged video; while nothing is staged yet, follows the fetch until it is. */
     suspend fun load(skipStaleCheck: Boolean = false) {
         _state.update { it.copy(loading = true, error = null, message = null, showingHistory = false) }

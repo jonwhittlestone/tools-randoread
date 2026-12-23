@@ -75,14 +75,14 @@ private val colors = darkColorScheme(
 )
 
 @Composable
-fun App(model: AppModel, journal: Journal) {
+fun App(model: AppModel, journal: Journal, watching: Watching) {
     val state by model.state.collectAsState()
     MaterialTheme(colorScheme = colors) {
         Box(Modifier.fillMaxSize().background(c(Palette.bgPrimary)).safeDrawingPadding()) {
             when (state.screen) {
                 Screen.STARTING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 Screen.LOGIN -> LoginScreen(state, model)
-                Screen.READING -> ReadingScreen(state, model, journal)
+                Screen.READING -> ReadingScreen(state, model, journal, watching)
             }
         }
     }
@@ -124,13 +124,18 @@ private fun LoginScreen(state: AppState, model: AppModel) {
 }
 
 @Composable
-private fun ReadingScreen(state: AppState, model: AppModel, journal: Journal) {
+private fun ReadingScreen(state: AppState, model: AppModel, journal: Journal, watching: Watching) {
     val scope = rememberCoroutineScope()
     // Back from the Clippings list returns to the note it was opened from.
     BackHandler(enabled = state.view == View.CLIPPINGS) { scope.launch { model.refresh() } }
     Column(Modifier.fillMaxSize()) {
         Toolbar(state, model)
         HorizontalDivider(color = c(Palette.border))
+        // Watching It Later has its own title row and view (05.09.06, S3).
+        if (state.section == Section.WATCHING) {
+            WatchingScreen(watching)
+            return@Column
+        }
         TitleRow(state, model)
         Box(Modifier.weight(1f).fillMaxWidth().background(c(Palette.bgSecondary))) {
             when {
