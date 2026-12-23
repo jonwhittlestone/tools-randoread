@@ -24,6 +24,8 @@ data class JournalState(
     val status: String = "",
     val pending: PendingDraft? = null,
     val applying: Boolean = false,
+    /** Bumped when a shared photo arrives, so the bar focuses the caption box each time (05.12, D23). */
+    val focusCaption: Int = 0,
 ) {
     val placeholder get() = if (image != null) Journal.CAPTION_PLACEHOLDER else Journal.DEFAULT_PLACEHOLDER
     val unavailableMessage get() = if (available) null else Journal.UNAVAILABLE
@@ -62,6 +64,12 @@ class Journal(
     fun attachPicked(picked: ImagePick.Picked) = when (picked) {
         is ImagePick.Picked.Image -> _state.update { it.copy(image = picked.upload, status = "") }
         is ImagePick.Picked.Refused -> _state.update { it.copy(status = picked.message) }
+    }
+
+    /** A photo shared to randoread: attached like 📎, then the caption box is asked for. */
+    fun attachShared(picked: ImagePick.Picked) {
+        attachPicked(picked)
+        if (picked is ImagePick.Picked.Image) _state.update { it.copy(focusCaption = it.focusCaption + 1) }
     }
 
     /** Enter or the send button. Ignored while a draft is in flight (05.08.04), with no text, or when unreachable. */
