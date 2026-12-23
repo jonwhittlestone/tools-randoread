@@ -4,6 +4,7 @@
     <uses-permission android:name="android.permission.INTERNET" />
 
     <application
+        android:name=".RandoreadApp"
         android:icon="@mipmap/ic_launcher"
         android:label="randoread"
         android:supportsRtl="true"
@@ -16,6 +17,13 @@
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <!-- make login-phone: randoread://login?token=… (design doc D7) -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="randoread" android:host="login" />
             </intent-filter>
         </activity>
     </application>
