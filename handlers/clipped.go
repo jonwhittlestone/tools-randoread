@@ -51,7 +51,11 @@ func NewClippedHandler(downloader NoteDownloader, lister NoteLister, vaultRoot s
 }
 
 func (h *ClippedHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	entries, err := h.Lister.ListFolder(h.VaultRoot+ClippingsSubpath, true)
+	lister := h.ClippingsLister
+	if lister == nil {
+		lister = h.Lister
+	}
+	entries, err := lister.ListFolder(h.VaultRoot+ClippingsSubpath, true)
 	if err != nil {
 		writeJSONError(w, http.StatusBadGateway, "failed to list clippings")
 		return

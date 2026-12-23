@@ -155,6 +155,9 @@ func newMux(cfg Config) http.Handler {
 
 	clippedHandler := handlers.NewClippedHandler(dropboxClient, vaultListCache, cfg.VaultRoot, nil)
 	clippedHandler.AuthToken = cfg.AuthToken
+	// Uncached, so a clipping saved since the vault listing was cached shows
+	// up straight away (05.14). Clippings/ is small enough to list per tap.
+	clippedHandler.ClippingsLister = dropboxClient
 	mux.Handle("GET /api/clipped", clippedHandler)
 
 	// Deliberately wired with dropboxClient directly, not vaultListCache —
