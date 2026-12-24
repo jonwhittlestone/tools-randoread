@@ -157,6 +157,8 @@ private fun Staged(record: WatchRecord, ui: WatchingUi, watching: Watching, onNe
                 compact = compact,
                 fullScreen = full,
                 onFullScreen = watching.fullScreen::set,
+                // Read live, not from the last recomposition: sensor events come faster (05.16 A).
+                fullScreenNow = { watching.fullScreen.state.value },
             )
         }
     }

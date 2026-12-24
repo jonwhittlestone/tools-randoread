@@ -1,6 +1,8 @@
 package app.randoread.ui
 
+import android.provider.Settings
 import android.view.LayoutInflater
+import android.view.OrientationEventListener
 import androidx.annotation.OptIn
 import app.randoread.R
 import androidx.compose.foundation.background
@@ -47,7 +49,7 @@ import coil3.compose.AsyncImage
 @Composable
 fun VideoPlayer(
     hls: String?, mp4: String, poster: String, modifier: Modifier = Modifier, pauseSignal: Int = 0, compact: Boolean = false,
-    fullScreen: Boolean = false, onFullScreen: (Boolean) -> Unit = {},
+    fullScreen: Boolean = false, onFullScreen: (Boolean) -> Unit = {}, fullScreenNow: () -> Boolean = { fullScreen },
 ) {
     var started by remember(mp4) { mutableStateOf(false) }
     var playing by remember(mp4) { mutableStateOf(false) }
@@ -60,7 +62,7 @@ fun VideoPlayer(
             AsyncImage(poster, "Video thumbnail", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             Text("▶", Modifier.clickable { started = true }, color = Color.White, fontSize = 56.sp)
         } else {
-            Player(hls, mp4, pauseSignal, fullScreen, onFullScreen, onPlaying = { playing = it })
+            Player(hls, mp4, pauseSignal, fullScreen, onFullScreen, fullScreenNow, onPlaying = { playing = it })
         }
     }
 }
@@ -68,9 +70,11 @@ fun VideoPlayer(
 @OptIn(UnstableApi::class)
 @Composable
 private fun Player(
-    hls: String?, mp4: String, pauseSignal: Int, fullScreen: Boolean, onFullScreen: (Boolean) -> Unit, onPlaying: (Boolean) -> Unit,
+    hls: String?, mp4: String, pauseSignal: Int, fullScreen: Boolean, onFullScreen: (Boolean) -> Unit,
+    fullScreenNow: () -> Boolean, onPlaying: (Boolean) -> Unit,
 ) {
     val latestOnFullScreen by rememberUpdatedState(onFullScreen)
+    val latestFullScreenNow by rememberUpdatedState(fullScreenNow)
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val player = remember(hls, mp4) {
@@ -100,6 +104,23 @@ private fun Player(
             lifecycle.removeObserver(observer)
             player.release()
         }
+    }
+    // 05.16 A (D47–D49): turning the phone while this video plays. The listener
+    // reports the phone's angle even while the screen is held in landscape.
+    DisposableEffect(player) {
+        val rule = RotationRule()
+        val listener = object : OrientationEventListener(context) {
+            override fun onOrientationChanged(angle: Int) {
+                val autoRotate = Settings.System.getInt(context.contentResolver, Settings.System.ACCELEROMETER_ROTATION, 0) == 1
+                when (rule.on(angle, player.isPlaying, latestFullScreenNow(), autoRotate)) {
+                    Turn.ENTER -> latestOnFullScreen(true)
+                    Turn.LEAVE_AND_PAUSE -> { player.pause(); latestOnFullScreen(false) }
+                    Turn.NONE -> {}
+                }
+            }
+        }
+        if (listener.canDetectOrientation()) listener.enable()
+        onDispose { listener.disable() }
     }
     // Each change of pauseSignal pauses (05.11, D21); the value it started with doesn't.
     val startSignal = remember(player) { pauseSignal }
