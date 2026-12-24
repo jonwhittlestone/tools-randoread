@@ -60,7 +60,35 @@ type PositionKeeper interface {
 }
 
 // HandlePosition serves POST /api/watching/position.
-func (h *WatchingHandler) HandlePosition(w http.ResponseWriter, r *http.Request) {}
+func (h *WatchingHandler) HandlePosition(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		VideoID string  `json:"videoID"`
+		Seconds float64 `json:"seconds"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeJSONError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	if body.VideoID == "" || body.Seconds < 0 {
+		writeJSONError(w, http.StatusBadRequest, "missing videoID or negative seconds")
+		return
+	}
+	if h.Positions != nil {
+		if err := h.Positions.Set(body.VideoID, int(body.Seconds), h.Now()); err != nil {
+			writeJSONError(w, http.StatusInternalServerError, "failed to save the position")
+			return
+		}
+	}
+	w.Header().Set("Content-Type", "application/json")
+	json.NewEncoder(w).Encode(map[string]string{"status": "ok"}) //nolint:errcheck
+}
+
+func (h *WatchingHandler) resumeAt(videoID string) int {
+	if h.Positions == nil {
+		return 0
+	}
+	return h.Positions.Get(videoID)
+}
 
 // NewWatchingHandler builds a WatchingHandler.
 func NewWatchingHandler(client WatchitlaterClient) *WatchingHandler {
@@ -126,10 +154,11 @@ func (h *WatchingHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	var staged *watchingRecord
 	switch {
 	case record.Staged && (skipStaleCheck || !h.videoIsStaleAndTagged(record)):
-		body = recordHTML(record, h.AuthToken)
+		body = recordHTML(record, h.AuthToken, h.resumeAt(record.VideoID))
 		titleRight = nextFreshVideoLabel(record)
 		state = "staged"
 		staged = newWatchingRecord(record, h.AuthToken)
+		staged.ResumeAt = h.resumeAt(record.VideoID)
 	default:
 		// Either nothing is staged (first-ever use, or mid-fetch — see the
 		// comment above), or what's staged is a stale, already-tagged
@@ -199,6 +228,8 @@ type watchingRecord struct {
 	VideoURL          string `json:"videoURL"`
 	ThumbnailURL      string `json:"thumbnailURL"`
 	HLSURL            string `json:"hlsURL"`
+	// ResumeAt is the saved play position in seconds, 0 for none (05.16.02, D52).
+	ResumeAt int `json:"resumeAt"`
 }
 
 func newWatchingRecord(r *watchitlater.Record, authToken string) *watchingRecord {
@@ -414,7 +445,7 @@ func caughtUpHTML() string {
 // emoji-tag trigger, a progress-bar container (populated by app.js while a
 // next-video fetch runs), and the "Get Next Video →" button — disabled
 // until the video has been tagged.
-func recordHTML(r *watchitlater.Record, authToken string) string {
+func recordHTML(r *watchitlater.Record, authToken string, resumeAt int) string {
 	// Uncategorized takes precedence over the daily-limit label: the
 	// instant a Next call succeeds, DailyLimitReached flips true, but the
 	// freshly staged video is always uncategorized — the clock label is
@@ -446,6 +477,9 @@ func recordHTML(r *watchitlater.Record, authToken string) string {
 	if r.HLSURL != "" {
 		videoAttrs = fmt.Sprintf(` preload="none" data-hls-src="%s"`, html.EscapeString(withToken(r.HLSURL, authToken)))
 	}
+
+	// 05.16.02 (D52): static/watch-position.js resumes from and saves to here.
+	videoAttrs += fmt.Sprintf(` data-video-id="%s" data-resume-at="%d"`, html.EscapeString(r.VideoID), resumeAt)
 
 	return fmt.Sprintf(
 		`<div class="watching">`+

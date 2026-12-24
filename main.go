@@ -183,8 +183,11 @@ func newMux(cfg Config) http.Handler {
 	watchitlaterClient := watchitlater.NewClient(cfg.WatchitlaterBaseURL, cfg.WatchitlaterAuthToken)
 	watchingHandler := handlers.NewWatchingHandler(watchitlaterClient)
 	watchingHandler.AuthToken = cfg.AuthToken
+	// Where each video got to, so the phone and the web resume from it (05.16.02, D50).
+	watchingHandler.Positions = state.NewPositionStore(filepath.Join(cfg.DataDir, "watching_positions.json"), 50)
 	mux.Handle("GET /api/watching", watchingHandler)
 	mux.HandleFunc("POST /api/watching/emoji", watchingHandler.HandleEmoji)
+	mux.HandleFunc("POST /api/watching/position", watchingHandler.HandlePosition)
 	mux.HandleFunc("POST /api/watching/next", watchingHandler.HandleNext)
 	mux.HandleFunc("GET /api/watching/next/status", watchingHandler.HandleNextStatus)
 	mux.HandleFunc("GET /api/watching/video", watchingHandler.HandleVideo)
