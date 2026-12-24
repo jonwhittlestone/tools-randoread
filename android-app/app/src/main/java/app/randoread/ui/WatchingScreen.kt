@@ -36,6 +36,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -69,12 +70,15 @@ fun WatchingScreen(watching: Watching) {
     LaunchedEffect(Unit) { watching.load() }
     // Back from the history list returns to the video.
     BackHandler(enabled = ui.showingHistory) { scope.launch { watching.load() } }
+    // Back leaves a full-screen video (05.15, D45).
+    val full by watching.fullScreen.state.collectAsState()
+    BackHandler(enabled = full) { watching.fullScreen.back() }
 
     Column(Modifier.fillMaxSize()) {
         // 05.11 (D22): hidden in the compact layout, to leave the keyboard room for the editor.
-        if (!ui.compact(WindowInsets.isImeVisible)) WatchingTitle(ui, onBreadcrumb = { scope.launch { watching.openHistory() } })
+        if (!full && !ui.compact(WindowInsets.isImeVisible)) WatchingTitle(ui, onBreadcrumb = { scope.launch { watching.openHistory() } })
         Column(
-            Modifier.weight(1f).fillMaxWidth().background(c(Palette.bgSecondary)).padding(horizontal = 16.dp),
+            Modifier.weight(1f).fillMaxWidth().background(c(Palette.bgSecondary)).padding(horizontal = if (full) 0.dp else 16.dp),
         ) {
             when {
                 ui.loading && (ui.showingHistory || ui.view == null) -> Muted("Loading…", Modifier.padding(top = 12.dp))
@@ -143,22 +147,34 @@ private fun Staged(record: WatchRecord, ui: WatchingUi, watching: Watching, onNe
     // 05.11 (D20): while Notes is open the player sits above the scrolling column,
     // so it stays on screen. movableContentOf moves it without restarting the video.
     val player = remember {
-        movableContentOf { pauseSignal: Int, compact: Boolean ->
+        movableContentOf { pauseSignal: Int, compact: Boolean, full: Boolean, modifier: Modifier ->
             VideoPlayer(
                 hls = record.hlsURL.ifEmpty { null }?.let(watching::media),
                 mp4 = watching.media(record.videoURL),
                 poster = watching.media(record.thumbnailURL),
+                modifier = modifier,
                 pauseSignal = pauseSignal,
                 compact = compact,
+                fullScreen = full,
+                onFullScreen = watching.fullScreen::set,
             )
         }
+    }
+    // 05.15 (D44, D45): full screen asks the activity for landscape without bars;
+    // leaving the video (Next, or another section) puts the window back.
+    val full by watching.fullScreen.state.collectAsState()
+    FullScreenWindow(full)
+    DisposableEffect(Unit) { onDispose { watching.fullScreen.set(false) } }
+    if (full) {
+        player(notes.pauseVideo, false, true, Modifier.fillMaxSize())
+        return
     }
     val compact = ui.compact(WindowInsets.isImeVisible)
     // imePadding: the scrolling notes end above the keyboard, so the editor can scroll into view.
     Column(Modifier.fillMaxSize().imePadding()) {
         if (notes.expanded) {
             Spacer(Modifier.height(4.dp))
-            player(notes.pauseVideo, compact)
+            player(notes.pauseVideo, compact, false, Modifier)
         }
         Column(
             Modifier.weight(1f).verticalScroll(rememberScrollState()),
@@ -166,7 +182,7 @@ private fun Staged(record: WatchRecord, ui: WatchingUi, watching: Watching, onNe
         ) {
             Spacer(Modifier.height(4.dp))
             ui.message?.let { Text(it, color = c(Palette.h5)) }
-            if (!notes.expanded) player(notes.pauseVideo, compact)
+            if (!notes.expanded) player(notes.pauseVideo, compact, false, Modifier)
             StagedDetails(record, ui, onNext, onTag = { picking = true })
             NotesPaneView(pane, watching)
             Spacer(Modifier.height(24.dp))

@@ -16,6 +16,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,24 +45,32 @@ import coil3.compose.AsyncImage
  * is in the background.
  */
 @Composable
-fun VideoPlayer(hls: String?, mp4: String, poster: String, modifier: Modifier = Modifier, pauseSignal: Int = 0, compact: Boolean = false) {
+fun VideoPlayer(
+    hls: String?, mp4: String, poster: String, modifier: Modifier = Modifier, pauseSignal: Int = 0, compact: Boolean = false,
+    fullScreen: Boolean = false, onFullScreen: (Boolean) -> Unit = {},
+) {
     var started by remember(mp4) { mutableStateOf(false) }
     var playing by remember(mp4) { mutableStateOf(false) }
     // 05.11 (D22): in the compact layout a paused video is a strip a third as tall; playing restores it.
     val ratio = if (compact && !playing) 16f / 9f * 3 else 16f / 9f
-    Box(modifier.fillMaxWidth().aspectRatio(ratio).background(Color.Black), contentAlignment = Alignment.Center) {
+    // 05.15 (D44): full screen fills whatever it's given instead of keeping 16:9.
+    val size = if (fullScreen) Modifier.fillMaxSize() else Modifier.fillMaxWidth().aspectRatio(ratio)
+    Box(modifier.then(size).background(Color.Black), contentAlignment = Alignment.Center) {
         if (!started) {
             AsyncImage(poster, "Video thumbnail", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
             Text("▶", Modifier.clickable { started = true }, color = Color.White, fontSize = 56.sp)
         } else {
-            Player(hls, mp4, pauseSignal, onPlaying = { playing = it })
+            Player(hls, mp4, pauseSignal, fullScreen, onFullScreen, onPlaying = { playing = it })
         }
     }
 }
 
 @OptIn(UnstableApi::class)
 @Composable
-private fun Player(hls: String?, mp4: String, pauseSignal: Int, onPlaying: (Boolean) -> Unit) {
+private fun Player(
+    hls: String?, mp4: String, pauseSignal: Int, fullScreen: Boolean, onFullScreen: (Boolean) -> Unit, onPlaying: (Boolean) -> Unit,
+) {
+    val latestOnFullScreen by rememberUpdatedState(onFullScreen)
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
     val player = remember(hls, mp4) {
@@ -96,7 +105,15 @@ private fun Player(hls: String?, mp4: String, pauseSignal: Int, onPlaying: (Bool
     val startSignal = remember(player) { pauseSignal }
     LaunchedEffect(player, pauseSignal) { if (pauseSignal != startSignal) player.pause() }
     AndroidView(
-        factory = { (LayoutInflater.from(it).inflate(R.layout.player_view, null) as PlayerView).apply { this.player = player } },
+        factory = {
+            (LayoutInflater.from(it).inflate(R.layout.player_view, null) as PlayerView).apply {
+                this.player = player
+                // 05.15 (D43): Media3 shows its full-screen button once something listens.
+                setFullscreenButtonClickListener { full -> latestOnFullScreen(full) }
+            }
+        },
+        // Keeps the button's icon in step when full screen ends another way (Back, Next).
+        update = { it.setFullscreenButtonState(fullScreen) },
         modifier = Modifier.fillMaxSize(),
     )
 }
