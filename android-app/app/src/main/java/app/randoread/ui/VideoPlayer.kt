@@ -1,5 +1,6 @@
 package app.randoread.ui
 
+import android.os.SystemClock
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.OrientationEventListener
@@ -38,6 +39,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.ui.PlayerView
 import coil3.compose.AsyncImage
+import kotlinx.coroutines.delay
 
 /**
  * The staged video (design doc 05.09.06, D15). Like the web's preload="none",
@@ -50,6 +52,7 @@ import coil3.compose.AsyncImage
 fun VideoPlayer(
     hls: String?, mp4: String, poster: String, modifier: Modifier = Modifier, pauseSignal: Int = 0, compact: Boolean = false,
     fullScreen: Boolean = false, onFullScreen: (Boolean) -> Unit = {}, fullScreenNow: () -> Boolean = { fullScreen },
+    resumeAt: Int = 0, onPosition: (seconds: Long) -> Unit = {},
 ) {
     var started by remember(mp4) { mutableStateOf(false) }
     var playing by remember(mp4) { mutableStateOf(false) }
@@ -60,9 +63,10 @@ fun VideoPlayer(
     Box(modifier.then(size).background(Color.Black), contentAlignment = Alignment.Center) {
         if (!started) {
             AsyncImage(poster, "Video thumbnail", Modifier.fillMaxSize(), contentScale = ContentScale.Fit)
-            Text("▶", Modifier.clickable { started = true }, color = Color.White, fontSize = 56.sp)
+            // 05.16.02 (D52): "▶ 12:37" when there's a saved position to carry on from.
+            Text(resumeLabel(resumeAt), Modifier.clickable { started = true }, color = Color.White, fontSize = if (resumeAt > 0) 32.sp else 56.sp)
         } else {
-            Player(hls, mp4, pauseSignal, fullScreen, onFullScreen, fullScreenNow, onPlaying = { playing = it })
+            Player(hls, mp4, pauseSignal, fullScreen, onFullScreen, fullScreenNow, resumeAt, onPosition, onPlaying = { playing = it })
         }
     }
 }
@@ -71,8 +75,11 @@ fun VideoPlayer(
 @Composable
 private fun Player(
     hls: String?, mp4: String, pauseSignal: Int, fullScreen: Boolean, onFullScreen: (Boolean) -> Unit,
-    fullScreenNow: () -> Boolean, onPlaying: (Boolean) -> Unit,
+    fullScreenNow: () -> Boolean, resumeAt: Int, onPosition: (seconds: Long) -> Unit, onPlaying: (Boolean) -> Unit,
 ) {
+    val latestOnPosition by rememberUpdatedState(onPosition)
+    // 05.16.02 (D51): when to save where the video got to.
+    val saver = remember(hls, mp4) { PositionSaver(now = SystemClock::elapsedRealtime, save = { latestOnPosition(it) }) }
     val latestOnFullScreen by rememberUpdatedState(onFullScreen)
     val latestFullScreenNow by rememberUpdatedState(fullScreenNow)
     val context = LocalContext.current
@@ -80,13 +87,18 @@ private fun Player(
     val player = remember(hls, mp4) {
         ExoPlayer.Builder(context).build().apply {
             var usingHls = hls != null
+            // 05.16.02 (D52): start at the saved position (also after falling back to the MP4).
             fun play(url: String, isHls: Boolean) {
-                setMediaItem(MediaItem.Builder().setUri(url).apply { if (isHls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build())
+                setMediaItem(MediaItem.Builder().setUri(url).apply { if (isHls) setMimeType(MimeTypes.APPLICATION_M3U8) }.build(), resumeAt * 1000L)
                 prepare()
                 playWhenReady = true
             }
             addListener(object : Player.Listener {
-                override fun onIsPlayingChanged(isPlaying: Boolean) = onPlaying(isPlaying)
+                override fun onIsPlayingChanged(isPlaying: Boolean) {
+                    onPlaying(isPlaying)
+                    // Paused, ended, or the app left (ON_STOP pauses): save now.
+                    if (!isPlaying && playbackState != Player.STATE_BUFFERING) saver.paused(currentPosition, ended = playbackState == Player.STATE_ENDED)
+                }
                 override fun onPlayerError(error: PlaybackException) {
                     if (usingHls) {
                         usingHls = false
@@ -121,6 +133,13 @@ private fun Player(
         }
         if (listener.canDetectOrientation()) listener.enable()
         onDispose { listener.disable() }
+    }
+    // Every second, let the saver decide whether 10 s have passed while playing.
+    LaunchedEffect(player) {
+        while (true) {
+            delay(1000)
+            saver.tick(player.currentPosition, player.isPlaying)
+        }
     }
     // Each change of pauseSignal pauses (05.11, D21); the value it started with doesn't.
     val startSignal = remember(player) { pauseSignal }

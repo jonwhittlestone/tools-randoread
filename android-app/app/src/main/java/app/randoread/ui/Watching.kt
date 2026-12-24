@@ -124,6 +124,15 @@ class Watching(
         load()
     }
 
+    /** Saves where a video got to (05.16.02). Best effort: a failed save just means an older resume point. */
+    suspend fun savePosition(videoID: String, seconds: Long) {
+        try {
+            api.savePosition(videoID, seconds)
+        } catch (e: IOException) {
+            // Includes Unauthorized: the next load deals with an expired login.
+        }
+    }
+
     /** The "Watching it Later 👀" breadcrumb: every tagged video, most recently tagged first. */
     suspend fun openHistory() {
         _state.update { it.copy(showingHistory = true, loading = true, error = null, message = null, history = emptyList()) }
