@@ -100,6 +100,8 @@
     // main-randoread.md 06.02 — Watching It Later's <video data-hls-src>
     // streams HLS where possible (no-op for every other render).
     window.attachHlsPlayers(noteContent);
+    // main-randoread.md 05.16.02 — resume from, and save, the play position.
+    window.attachWatchPosition(noteContent);
     currentNote = { path: data.path, title: data.title };
     updateTitleFoldToggle();
   }
