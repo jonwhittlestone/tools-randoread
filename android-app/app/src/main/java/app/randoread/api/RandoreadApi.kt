@@ -65,6 +65,8 @@ data class WatchRecord(
     val videoURL: String,
     val thumbnailURL: String,
     val hlsURL: String = "",
+    /** Saved play position in seconds, 0 for none (05.16.02, D52). */
+    val resumeAt: Int = 0,
 )
 
 /** Progress of a Next or stage job (`GET /api/watching/next/status`). */
@@ -142,6 +144,7 @@ class RandoreadApi(
     @Serializable private class JournalStatus(val available: Boolean = false)
     @Serializable private class DraftRequest(val userText: String, val nowIso: String)
     @Serializable private class EmojiRequest(val videoID: String, val emoji: String)
+    @Serializable private class PositionRequest(val videoID: String, val seconds: Long)
     @Serializable private class HistoryReply(val videos: List<HistoryVideo> = emptyList())
     @Serializable private class ContentRequest(val content: String)
     @Serializable private class CheckboxRequest(val index: Int, val checked: Boolean)
@@ -205,6 +208,10 @@ class RandoreadApi(
 
     suspend fun setEmoji(videoID: String, emoji: String) =
         post("api/watching/emoji", json.encodeToString(EmojiRequest.serializer(), EmojiRequest(videoID, emoji)).toRequestBody(JSON))
+
+    /** Saves where [videoID] got to (05.16.02, D50). */
+    suspend fun savePosition(videoID: String, seconds: Long) =
+        post("api/watching/position", json.encodeToString(PositionRequest.serializer(), PositionRequest(videoID, seconds)).toRequestBody(JSON))
 
     /** Starts fetching the next video; follow it with [nextStatus]. */
     suspend fun next() = post("api/watching/next", "".toRequestBody(null))

@@ -38,6 +38,7 @@ class WatchApiTest {
         assertThat(r.emoji).isEmpty()
         assertThat(r.dailyLimitReached).isFalse()
         assertThat(r.hlsURL).isEqualTo("api/watching/hls/index.m3u8?token=tok")
+        assertThat(r.resumeAt).isEqualTo(757) // 05.16.02 (D52)
         val request = server.takeRequest()
         assertThat(request.url.encodedPath).isEqualTo("/randoread/api/watching")
         assertThat(request.url.query).isNull()
@@ -177,5 +178,16 @@ class NotesApiTest {
     @Test fun `a reply the app can't read is an IOException, which every caller handles, not a crash`() {
         server.enqueue(MockResponse.Builder().body("""{"html": 5""").build())
         assertThrows(java.io.IOException::class.java) { runBlocking { api.watchingNote() } }
+    }
+
+    // 05.16.02 (D50): the phone saves where the video got to.
+    @Test fun `savePosition posts the video and whole seconds`() {
+        server.enqueue(MockResponse.Builder().body("""{"status":"ok"}""").build())
+        runBlocking { api.savePosition("synthVid01", 812) }
+        val request = server.takeRequest(2, java.util.concurrent.TimeUnit.SECONDS)
+        assertThat(request).isNotNull()
+        assertThat(request!!.method).isEqualTo("POST")
+        assertThat(request.url.encodedPath).isEqualTo("/randoread/api/watching/position")
+        assertThat(request.body?.utf8()).isEqualTo("""{"videoID":"synthVid01","seconds":812}""")
     }
 }

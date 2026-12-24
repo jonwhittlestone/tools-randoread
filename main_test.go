@@ -114,6 +114,7 @@ func TestClippingsRoutesWired(t *testing.T) {
 	}{
 		{http.MethodGet, "/api/clippings?token=secret", ""},
 		{http.MethodPost, "/api/clippings/send-to-remarkable?token=secret", `{"path":"x","title":"y"}`},
+		{http.MethodPost, "/api/watching/position?token=secret", `{"videoID":"x","seconds":1}`},
 	}
 
 	for _, c := range cases {

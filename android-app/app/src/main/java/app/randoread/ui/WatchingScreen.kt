@@ -159,6 +159,10 @@ private fun Staged(record: WatchRecord, ui: WatchingUi, watching: Watching, onNe
                 onFullScreen = watching.fullScreen::set,
                 // Read live, not from the last recomposition: sensor events come faster (05.16 A).
                 fullScreenNow = { watching.fullScreen.state.value },
+                // 05.16.02: carry on from, and save to, the server's position. The
+                // activity's scope, so a save as the video leaves still finishes.
+                resumeAt = record.resumeAt,
+                onPosition = { seconds -> activityScope.launch { watching.savePosition(record.videoID, seconds) } },
             )
         }
     }
