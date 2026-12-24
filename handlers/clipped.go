@@ -30,7 +30,13 @@ type ClippedHandler struct {
 	Downloader NoteDownloader
 	Lister     NoteLister
 	VaultRoot  string
-	Now        func() time.Time
+
+	// ClippingsLister lists Clippings/ to pick the newest clipping. main.go
+	// gives it the uncached Dropbox client, so a clipping saved a minute ago
+	// shows up; Lister (the 24 h cached vault listing) still resolves images.
+	// Nil means use Lister.
+	ClippingsLister NoteLister
+	Now             func() time.Time
 
 	// AuthToken is embedded in resolved image URLs — see assetImageResolver.
 	AuthToken string
@@ -45,7 +51,11 @@ func NewClippedHandler(downloader NoteDownloader, lister NoteLister, vaultRoot s
 }
 
 func (h *ClippedHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	entries, err := h.Lister.ListFolder(h.VaultRoot+ClippingsSubpath, true)
+	lister := h.ClippingsLister
+	if lister == nil {
+		lister = h.Lister
+	}
+	entries, err := lister.ListFolder(h.VaultRoot+ClippingsSubpath, true)
 	if err != nil {
 		writeJSONError(w, http.StatusBadGateway, "failed to list clippings")
 		return
