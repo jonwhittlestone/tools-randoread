@@ -79,8 +79,10 @@ private val colors = darkColorScheme(
 @Composable
 fun App(model: AppModel, journal: Journal, watching: Watching) {
     val state by model.state.collectAsState()
+    // 05.15 (D44): behind a full-screen video the camera-cutout strip is black, like the video's own bars.
+    val videoFull by watching.fullScreen.state.collectAsState()
     MaterialTheme(colorScheme = colors) {
-        Box(Modifier.fillMaxSize().background(c(Palette.bgPrimary)).safeDrawingPadding()) {
+        Box(Modifier.fillMaxSize().background(if (videoFull) Color.Black else c(Palette.bgPrimary)).safeDrawingPadding()) {
             when (state.screen) {
                 Screen.STARTING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 Screen.LOGIN -> LoginScreen(state, model)
