@@ -48,7 +48,19 @@ type WatchingHandler struct {
 	// Now is overridable for tests; defaults to time.Now. Drives the
 	// stale-tagged-video auto-advance check (videoIsStaleAndTagged).
 	Now func() time.Time
+
+	// Positions keeps where each video got to (05.16.02, D50). Nil: none kept.
+	Positions PositionKeeper
 }
+
+// PositionKeeper saves and returns play positions, in whole seconds.
+type PositionKeeper interface {
+	Get(videoID string) int
+	Set(videoID string, seconds int, at time.Time) error
+}
+
+// HandlePosition serves POST /api/watching/position.
+func (h *WatchingHandler) HandlePosition(w http.ResponseWriter, r *http.Request) {}
 
 // NewWatchingHandler builds a WatchingHandler.
 func NewWatchingHandler(client WatchitlaterClient) *WatchingHandler {
