@@ -71,6 +71,9 @@ class Watching(
     private val _state = MutableStateFlow(WatchingUi())
     val state: StateFlow<WatchingUi> = _state
 
+    /** The staged video filling the screen in landscape (05.15). */
+    val fullScreen = FullScreen()
+
     fun editorFocus(focused: Boolean) = _state.update { it.copy(editorFocused = focused) }
 
     /** The notes pane for the staged video; [scope] should outlive the screen so a pending save still lands. */

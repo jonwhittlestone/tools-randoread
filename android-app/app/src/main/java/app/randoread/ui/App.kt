@@ -79,8 +79,10 @@ private val colors = darkColorScheme(
 @Composable
 fun App(model: AppModel, journal: Journal, watching: Watching) {
     val state by model.state.collectAsState()
+    // 05.15 (D44): behind a full-screen video the camera-cutout strip is black, like the video's own bars.
+    val videoFull by watching.fullScreen.state.collectAsState()
     MaterialTheme(colorScheme = colors) {
-        Box(Modifier.fillMaxSize().background(c(Palette.bgPrimary)).safeDrawingPadding()) {
+        Box(Modifier.fillMaxSize().background(if (videoFull) Color.Black else c(Palette.bgPrimary)).safeDrawingPadding()) {
             when (state.screen) {
                 Screen.STARTING -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
                 Screen.LOGIN -> LoginScreen(state, model)
@@ -133,8 +135,11 @@ private fun ReadingScreen(state: AppState, model: AppModel, journal: Journal, wa
     BackHandler(enabled = state.view == View.CLIPPINGS) { scope.launch { model.refresh() } }
     Column(Modifier.fillMaxSize()) {
         val watchingUi by watching.state.collectAsState()
-        // 05.11 (D22): the pills hide while the Watching notes editor has the keyboard.
-        if (!(state.section == Section.WATCHING && watchingUi.compact(WindowInsets.isImeVisible))) {
+        val videoFull by watching.fullScreen.state.collectAsState()
+        // 05.11 (D22): the pills hide while the Watching notes editor has the keyboard,
+        // and behind a full-screen video (05.15, D44).
+        val watchingAlone = state.section == Section.WATCHING && (videoFull || watchingUi.compact(WindowInsets.isImeVisible))
+        if (!watchingAlone) {
             Toolbar(state, model)
             HorizontalDivider(color = c(Palette.border))
         }

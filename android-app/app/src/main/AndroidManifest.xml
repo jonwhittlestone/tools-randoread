@@ -9,10 +9,13 @@
         android:label="randoread"
         android:supportsRtl="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
+        <!-- configChanges: rotating relays out Compose instead of recreating the
+             activity, so a playing video (and full screen) carries on (design doc 05.15, D46). -->
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:launchMode="singleTask"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize"
             android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
