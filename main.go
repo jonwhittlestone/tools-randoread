@@ -138,6 +138,8 @@ func newMux(cfg Config) http.Handler {
 	dailyHandler := handlers.NewDailyHandler(dropboxClient, vaultListCache, cfg.VaultRoot, nil)
 	dailyHandler.AuthToken = cfg.AuthToken
 	mux.Handle("GET /api/daily", dailyHandler)
+	dailyHandler.Uploader = dropboxClient
+	mux.HandleFunc("POST /api/daily/checkbox", dailyHandler.HandleCheckbox)
 
 	randoPinStore := state.NewPinStore(filepath.Join(cfg.DataDir, "rando_pin.json"))
 	randoHandler := handlers.NewRandoHandler(dropboxClient, vaultListCache, cfg.VaultRoot, randoPinStore, nil, nil)
