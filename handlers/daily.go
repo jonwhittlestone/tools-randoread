@@ -18,7 +18,8 @@ type NoteDownloader interface {
 // DailyHandler serves the vault's daily note.
 type DailyHandler struct {
 	Downloader NoteDownloader
-	Lister     NoteLister // resolves embeds vault-wide — see vaultFileResolver
+	Lister     NoteLister   // resolves embeds vault-wide — see vaultFileResolver
+	Uploader   NoteUploader // saves a ticked checklist item — see HandleCheckbox
 	VaultRoot  string
 	Now        func() time.Time
 
@@ -54,4 +55,14 @@ func (h *DailyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		"html":  html,
 		"path":  path,
 	})
+}
+
+// NoteUploader is the subset of *dropbox.Client that writes a note back.
+type NoteUploader interface {
+	Upload(path string, data []byte) error
+}
+
+// HandleCheckbox: stub for the red commit.
+func (h *DailyHandler) HandleCheckbox(w http.ResponseWriter, r *http.Request) {
+	w.WriteHeader(http.StatusNotImplemented)
 }
