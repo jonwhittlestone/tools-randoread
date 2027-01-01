@@ -53,6 +53,11 @@ class HtmlBlocksTest {
             .containsExactly(1 to "first numbered", 2 to "second numbered").inOrder()
     }
 
+    @Test fun `task items carry the server's number and key for ticking (05_18)`() {
+        assertThat(all<ListItem>().filter { it.checked != null }.map { it.taskIndex to it.taskKey })
+            .containsExactly(0 to "b07a1ec2", 1 to "70935a47").inOrder()
+    }
+
     @Test fun `task items carry checked state`() {
         assertThat(all<ListItem>().filter { it.checked != null }.map { it.checked to text(it.spans).trim() })
             .containsExactly(false to "an open task", true to "a done task").inOrder()

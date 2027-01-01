@@ -237,6 +237,9 @@ class RandoreadApi(
     suspend fun setNoteCheckbox(index: Int, checked: Boolean): WatchNote =
         postFor("api/watching/note/checkbox", json.encodeToString(CheckboxRequest.serializer(), CheckboxRequest(index, checked)))
 
+    /** Stub (05.18). */
+    suspend fun setDailyCheckbox(path: String, index: Int, checked: Boolean, key: String): Note = throw IOException("stub")
+
     suspend fun searchNotes(query: String): List<NoteRef> {
         val searchUrl = url("api/watching/note/search").newBuilder().addQueryParameter("q", query).build()
         return call(Request.Builder().url(searchUrl).build()) { json.decodeFromString<SearchReply>(ok(it)).results }

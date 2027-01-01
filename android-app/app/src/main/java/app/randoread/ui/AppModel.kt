@@ -48,6 +48,8 @@ data class AppState(
     val rm2: Map<String, String> = emptyMap(),
     /** A block to bring into view once (after an oh-two apply); the UI clears it. */
     val scrollTo: Int? = null,
+    /** Stub (05.18). */
+    val notice: String? = null,
 ) {
     /** Clipped titles read "Clippings / {article}", and "Clippings" opens the list (as on the web). */
     val clippingsBreadcrumb get() = note?.title?.startsWith(CLIPPINGS_PREFIX) == true
@@ -188,6 +190,9 @@ class AppModel(
     }
 
     private fun setRm2(clipping: Clipping, label: String) = _state.update { it.copy(rm2 = it.rm2 + (clipping.path to label)) }
+
+    /** Stub (05.18). */
+    suspend fun tickTask(blockIndex: Int, checked: Boolean) {}
 
     fun toggleFold(index: Int) = _state.update { it.copy(folding = it.folding.toggle(index)) }
 
