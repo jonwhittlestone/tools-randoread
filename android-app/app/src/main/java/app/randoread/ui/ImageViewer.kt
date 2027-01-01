@@ -32,6 +32,9 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil3.compose.AsyncImage
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
+import coil3.size.Precision
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlin.math.min
@@ -81,7 +84,9 @@ fun ImageViewerDialog(viewer: ImageViewer) {
 
         Box(Modifier.fillMaxSize().background(Color.Black).onSizeChanged { view = Size(it.width.toFloat(), it.height.toFloat()) }) {
             AsyncImage(
-                model = image.url,
+                // Up to 4096 px (not screen size) so zoomed-in text stays sharp; INEXACT never scales a smaller one up.
+                model = ImageRequest.Builder(LocalPlatformContext.current).data(image.url)
+                    .size(4096, 4096).precision(Precision.INEXACT).build(),
                 contentDescription = image.alt,
                 contentScale = ContentScale.Fit,
                 onSuccess = { picture = it.painter.intrinsicSize },
