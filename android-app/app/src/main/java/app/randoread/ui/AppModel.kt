@@ -9,6 +9,7 @@ import app.randoread.api.Unauthorized
 import app.randoread.auth.LoginToken
 import app.randoread.auth.Session
 import app.randoread.render.Block
+import app.randoread.render.Block.ListItem
 import app.randoread.render.Folding
 import app.randoread.render.HtmlBlocks
 import java.io.IOException
@@ -48,7 +49,7 @@ data class AppState(
     val rm2: Map<String, String> = emptyMap(),
     /** A block to bring into view once (after an oh-two apply); the UI clears it. */
     val scrollTo: Int? = null,
-    /** Stub (05.18). */
+    /** A short message over the note, e.g. a tick that couldn't be saved (05.18); tapping it clears it. */
     val notice: String? = null,
 ) {
     /** Clipped titles read "Clippings / {article}", and "Clippings" opens the list (as on the web). */
@@ -134,7 +135,7 @@ class AppModel(
     suspend fun select(section: Section) {
         store.lastSection = section.key
         _state.update {
-            it.copy(screen = Screen.READING, section = section, view = View.NOTE, scrollTo = null, loading = true, note = null, blocks = emptyList(), error = null, emailStatus = null)
+            it.copy(screen = Screen.READING, section = section, view = View.NOTE, scrollTo = null, loading = true, note = null, blocks = emptyList(), error = null, emailStatus = null, notice = null)
         }
         if (section == Section.WATCHING) {
             _state.update { it.copy(loading = false) }
@@ -191,8 +192,39 @@ class AppModel(
 
     private fun setRm2(clipping: Clipping, label: String) = _state.update { it.copy(rm2 = it.rm2 + (clipping.path to label)) }
 
-    /** Stub (05.18). */
-    suspend fun tickTask(blockIndex: Int, checked: Boolean) {}
+    /**
+     * Ticks or unticks the Daily checklist item at [blockIndex] (05.18, D59–D61): shown at once, saved
+     * into the note; flipped back if the save fails. A 409 (the note changed, or it's a new day) reloads Daily.
+     */
+    suspend fun tickTask(blockIndex: Int, checked: Boolean) {
+        val s = _state.value
+        val note = s.note ?: return
+        if (s.section != Section.DAILY) return
+        val item = s.blocks.getOrNull(blockIndex) as? ListItem ?: return
+        val index = item.taskIndex ?: return
+        val key = item.taskKey ?: return
+        setTaskChecked(blockIndex, checked)
+        val result = guard { api.setDailyCheckbox(note.path, index, checked, key) } ?: return
+        val e = result.exceptionOrNull()
+        when {
+            e == null -> _state.update { it.copy(notice = null) }
+            e is ApiException && e.status == 409 -> {
+                select(Section.DAILY)
+                _state.update { it.copy(notice = "The note changed, so it was reloaded. Tick again.") }
+            }
+            else -> {
+                setTaskChecked(blockIndex, !checked)
+                _state.update { it.copy(notice = "Couldn't save that tick. Try again.") }
+            }
+        }
+    }
+
+    private fun setTaskChecked(blockIndex: Int, checked: Boolean) = _state.update { st ->
+        val item = st.blocks.getOrNull(blockIndex) as? ListItem ?: return@update st
+        st.copy(blocks = st.blocks.toMutableList().also { it[blockIndex] = item.copy(checked = checked) })
+    }
+
+    fun clearNotice() = _state.update { it.copy(notice = null) }
 
     fun toggleFold(index: Int) = _state.update { it.copy(folding = it.folding.toggle(index)) }
 

@@ -27,7 +27,7 @@ class DailyTasksModelTest {
     @After fun tearDown() = server.close()
 
     private val path = "/jw-mind/periodic/daily/2026-12-23-W52-Wed.md"
-    private fun note(firstChecked: Boolean) = """{"title":"2026-12-23-W52-Wed.md","path":"$path","html":"<ul>\n<li><input ${if (firstChecked) "checked=\"\" " else ""}disabled=\"\" type=\"checkbox\" data-task-index=\"0\" data-task-key=\"aaaa1111\"> Potatoes</li>\n<li><input disabled=\"\" type=\"checkbox\" data-task-index=\"1\" data-task-key=\"bbbb2222\"> Onion</li>\n</ul>\n<p>plain</p>\n"}"""
+    private fun note(firstChecked: Boolean) = """{"title":"2026-12-23-W52-Wed.md","path":"$path","html":"<ul>\n<li><input ${if (firstChecked) """checked=\"\" """ else ""}disabled=\"\" type=\"checkbox\" data-task-index=\"0\" data-task-key=\"aaaa1111\"> Potatoes</li>\n<li><input disabled=\"\" type=\"checkbox\" data-task-index=\"1\" data-task-key=\"bbbb2222\"> Onion</li>\n</ul>\n<p>plain</p>\n"}"""
     private fun respond(code: Int, body: String) = server.enqueue(MockResponse.Builder().code(code).body(body).build())
     private val state get() = model.state.value
     private fun item(i: Int) = state.blocks[i] as ListItem
@@ -45,8 +45,8 @@ class DailyTasksModelTest {
         val r = server.takeRequest(2, TimeUnit.SECONDS)!!
         assertThat(r.url.encodedPath).isEqualTo("/randoread/api/daily/checkbox")
         assertThat(r.body?.utf8()).isEqualTo("""{"path":"$path","index":0,"checked":true,"key":"aaaa1111"}""")
-        assertThat(item(0).checked).isTrue()
         assertThat(state.notice).isNull()
+        assertThat(item(0).checked).isTrue()
     }
 
     @Test fun `a failed save flips it back and says so`() = runBlocking {

@@ -148,6 +148,7 @@ class RandoreadApi(
     @Serializable private class HistoryReply(val videos: List<HistoryVideo> = emptyList())
     @Serializable private class ContentRequest(val content: String)
     @Serializable private class CheckboxRequest(val index: Int, val checked: Boolean)
+    @Serializable private class DailyCheckboxRequest(val path: String, val index: Int, val checked: Boolean, val key: String)
     @Serializable private class PathRequest(val path: String)
     @Serializable private class RelatedSaveRequest(val path: String, val content: String)
     @Serializable private class SearchReply(val results: List<NoteRef> = emptyList())
@@ -237,8 +238,9 @@ class RandoreadApi(
     suspend fun setNoteCheckbox(index: Int, checked: Boolean): WatchNote =
         postFor("api/watching/note/checkbox", json.encodeToString(CheckboxRequest.serializer(), CheckboxRequest(index, checked)))
 
-    /** Stub (05.18). */
-    suspend fun setDailyCheckbox(path: String, index: Int, checked: Boolean, key: String): Note = throw IOException("stub")
+    /** Ticks task [index] (as `data-task-index`, with its `data-task-key`) in today's Daily note at [path] (05.18). 409: the note changed. */
+    suspend fun setDailyCheckbox(path: String, index: Int, checked: Boolean, key: String): Note =
+        postFor("api/daily/checkbox", json.encodeToString(DailyCheckboxRequest.serializer(), DailyCheckboxRequest(path, index, checked, key)))
 
     suspend fun searchNotes(query: String): List<NoteRef> {
         val searchUrl = url("api/watching/note/search").newBuilder().addQueryParameter("q", query).build()

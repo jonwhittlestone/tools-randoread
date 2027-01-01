@@ -50,7 +50,10 @@ private val headingSizes = listOf(26.sp, 22.sp, 19.sp, 17.sp, 16.sp, 15.sp)
  * [onTick], when given, makes numbered table-cell boxes tappable (the Watching notes pane).
  */
 @Composable
-fun BlockView(block: Block, folded: Boolean, onHeadingTap: () -> Unit, onTick: ((index: Int, checked: Boolean) -> Unit)? = null) {
+fun BlockView(
+    block: Block, folded: Boolean, onHeadingTap: () -> Unit, onTick: ((index: Int, checked: Boolean) -> Unit)? = null,
+    onTaskTick: ((checked: Boolean) -> Unit)? = null,
+) {
     val uri = LocalUriHandler.current
     when (block) {
         is Heading -> Row(
@@ -62,7 +65,12 @@ fun BlockView(block: Block, folded: Boolean, onHeadingTap: () -> Unit, onTick: (
             Text(annotated(block.spans), color = colour, fontSize = headingSizes[block.level - 1], fontWeight = FontWeight.Bold)
         }
         is Paragraph -> Body(block.spans, Modifier.padding(vertical = 6.dp))
-        is ListItem -> Row(Modifier.padding(start = (8 + 18 * block.depth).dp, top = 2.dp, bottom = 2.dp)) {
+        is ListItem -> Row(
+            // A server-numbered task item ticks when tapped, where the caller can save it (Daily, 05.18).
+            (if (onTaskTick != null && block.checked != null && block.taskIndex != null) {
+                Modifier.fillMaxWidth().clickable(onClickLabel = if (block.checked) "Untick" else "Tick") { onTaskTick(!block.checked) }
+            } else Modifier).padding(start = (8 + 18 * block.depth).dp, top = 2.dp, bottom = 2.dp),
+        ) {
             val marker = when {
                 block.checked == true -> "☑"
                 block.checked == false -> "☐"

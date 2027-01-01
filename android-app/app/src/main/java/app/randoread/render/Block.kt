@@ -19,7 +19,7 @@ sealed interface Block {
     /** [number] is set for numbered lists; [checked] for task items (`- [ ]`). */
     data class ListItem(
         val depth: Int, val spans: List<Span>, val number: Int? = null, val checked: Boolean? = null,
-        /** Stub (05.18). */
+        /** For a task item: the server's number and key for the box, so it can be ticked (05.18). */
         val taskIndex: Int? = null, val taskKey: String? = null,
     ) : Block
     data class Table(val header: List<List<Span>>, val rows: List<List<Cell>>) : Block
