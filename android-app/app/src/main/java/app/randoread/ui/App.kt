@@ -261,6 +261,7 @@ private fun TitleRow(state: AppState, model: AppModel) {
 private fun NoteBody(state: AppState, model: AppModel) {
     val visible = state.folding.visibleIndices(state.blocks)
     val list = rememberLazyListState()
+    val scope = rememberCoroutineScope()
     // After an oh-two apply, bring the section that was written to into view, once.
     LaunchedEffect(state.scrollTo) {
         val target = state.scrollTo ?: return@LaunchedEffect
@@ -270,8 +271,14 @@ private fun NoteBody(state: AppState, model: AppModel) {
     }
     LazyColumn(Modifier.fillMaxSize().padding(horizontal = 16.dp), state = list) {
         item { Spacer(Modifier.height(8.dp)) }
+        state.notice?.let { notice ->
+            item { Text(notice, Modifier.fillMaxWidth().clickable { model.clearNotice() }.padding(vertical = 8.dp), color = c(Palette.h5)) }
+        }
         itemsIndexed(visible, key = { _, i -> i }) { _, i ->
-            BlockView(state.blocks[i], folded = state.folding.isFolded(i), onHeadingTap = { model.toggleFold(i) })
+            BlockView(
+                state.blocks[i], folded = state.folding.isFolded(i), onHeadingTap = { model.toggleFold(i) },
+                onTaskTick = if (state.section == Section.DAILY) { checked -> scope.launch { model.tickTask(i, checked) } } else null,
+            )
         }
         item { Spacer(Modifier.height(48.dp)) }
     }

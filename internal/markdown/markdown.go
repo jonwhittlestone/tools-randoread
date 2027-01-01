@@ -69,7 +69,8 @@ var xhtmlRenderer = goldmark.New(
 // Both are skipped inside fenced code blocks so example markdown in a note
 // doesn't get rewritten.
 func Render(source []byte, resolveImage ImageResolver) string {
-	return openLinksInNewTab(render(renderer, source, resolveImage, false))
+	// Task boxes get their number and key (task.go) so the apps can tick them.
+	return openLinksInNewTab(numberTasks(render(renderer, source, resolveImage, false), string(source)))
 }
 
 // RenderXHTML behaves like Render, with two differences needed for

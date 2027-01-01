@@ -294,6 +294,8 @@
         return;
       }
       renderNote(data);
+      // main-randoread.md 05.18 — tick checklist items; saved into the note.
+      window.attachDailyTasks(noteContent, data.path, loadDaily);
     } catch (e) {
       noteTitle.textContent = "";
       noteContent.textContent = "Failed to load today's daily note.";

@@ -54,6 +54,8 @@ object HtmlBlocks {
                 spans = spans(own),
                 number = if (ordered) start + i else null,
                 checked = box?.hasAttr("checked"),
+                taskIndex = box?.attr("data-task-index")?.toIntOrNull(),
+                taskKey = box?.attr("data-task-key")?.ifEmpty { null },
             )
             // A photo in the item (oh-two writes one under each entry, 05.13) follows it as an image.
             val images = own.filterIsInstance<Element>().flatMap { if (it.tagName() == "img") listOf(it) else it.select("img") }

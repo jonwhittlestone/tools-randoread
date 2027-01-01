@@ -271,6 +271,9 @@ func (h *JournalApplyHandler) apply(w http.ResponseWriter, r *http.Request) {
 	}
 
 	path := h.dailyNotePath(now)
+	// Held until the note is saved, so a checklist tick can't save over this entry (05.18).
+	dailyNoteWrites.Lock()
+	defer dailyNoteWrites.Unlock()
 	raw, err := h.Dropbox.Download(path)
 	if err != nil {
 		writeJSONError(w, http.StatusBadGateway, "failed to fetch today's daily note")
