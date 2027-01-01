@@ -19,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -81,12 +82,18 @@ fun BlockView(block: Block, folded: Boolean, onHeadingTap: () -> Unit, onTick: (
                 .background(c(Palette.bgPrimary)).horizontalScroll(rememberScrollState()).padding(12.dp),
         ) { Text(block.text, fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = c(Palette.textNormal)) }
         Rule -> HorizontalDivider(Modifier.padding(vertical = 12.dp), color = c(Palette.border))
-        is Image -> AsyncImage(
-            model = block.url,
-            contentDescription = block.alt,
-            contentScale = ContentScale.FillWidth,
-            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(4.dp)),
-        )
+        is Image -> {
+            // Tap to open it full screen and zoom (05.17, D55).
+            val viewer = remember { ImageViewer() }
+            AsyncImage(
+                model = block.url,
+                contentDescription = block.alt,
+                contentScale = ContentScale.FillWidth,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp).clip(RoundedCornerShape(4.dp))
+                    .clickable(onClickLabel = "View full screen") { viewer.show(block.url, block.alt) },
+            )
+            ImageViewerDialog(viewer)
+        }
         is Embed -> Text(
             (if (block.kind == Embed.Kind.PDF) "📄 " else "🎬 ") + block.label,
             Modifier.fillMaxWidth().clickable { uri.openUri(block.url) }.padding(vertical = 10.dp),
